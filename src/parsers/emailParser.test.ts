@@ -140,7 +140,8 @@ test('Duplicate & schedule-change detector distinguishes exact duplicate vs resc
       seat: '4A',
       cabin: 'Economy',
       status: 'upcoming',
-      isCancelled: false
+      isCancelled: false,
+      evidence: 'text'
     },
     existing
   );
@@ -163,7 +164,8 @@ test('Duplicate & schedule-change detector distinguishes exact duplicate vs resc
       seat: '4A',
       cabin: 'Economy',
       status: 'upcoming',
-      isCancelled: false
+      isCancelled: false,
+      evidence: 'text'
     },
     existing
   );

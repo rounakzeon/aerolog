@@ -50,6 +50,7 @@ import type {
   FlightRecord,
   PassengerFilterConfig,
   ScanKeywords,
+  ScanReviewReason,
   ScannedCandidate
 } from './types';
 import { BASELINE_PLANES, CURATED_AIRPORTS, resolveCountryName } from './data/airports';
@@ -164,6 +165,16 @@ const APP_ICONS = {
 const AIRPORTS: Record<string, Airport> = { ...CURATED_AIRPORTS };
 const AIRLINES: Record<string, Airline> = { ...CURATED_AIRLINES };
 const PLANES: string[] = [...BASELINE_PLANES];
+let catalogSyncPromise: Promise<void> | null = null;
+
+/** Waits (bounded) for the worldwide airport/airline catalog so scans can resolve every airport. */
+async function waitForCatalogs(timeoutMs = 20000): Promise<void> {
+  if (!catalogSyncPromise) return;
+  await Promise.race([
+    catalogSyncPromise.catch(() => undefined),
+    new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs))
+  ]);
+}
 
 function loadInitialFlightsSync(): FlightRecord[] {
   const local = readLocalJson<unknown[]>(STORAGE_KEYS.FLIGHTS);
@@ -837,6 +848,14 @@ function renderAirlinesChecklist(): void {
     .join('');
 }
 
+const SCAN_REVIEW_LABELS: Record<ScanReviewReason, string> = {
+  unusual_route: 'unusual route for this airline',
+  airline_not_verified: 'airline not in verified list',
+  airport_not_in_catalog: 'airport not in catalog',
+  year_inferred: 'year not printed in email',
+  ambiguous_date: 'day/month order unclear'
+};
+
 function renderScanCandidateRow(c: ScannedCandidate): string {
   const paxNames = c.passengers && c.passengers.length > 0 ? c.passengers.join(', ') : '';
   const paxBadge =
@@ -886,6 +905,13 @@ function renderScanCandidateRow(c: ScannedCandidate): string {
           ${
             c.isScheduleUpdate
               ? '<span class="rounded-md bg-indigo-500/25 px-1.5 py-0.5 text-[10px] font-bold text-indigo-200">Schedule Update</span>'
+              : ''
+          }
+          ${
+            c.reviewReasons && c.reviewReasons.length
+              ? `<span class="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Check before importing: ${escapeHtml(
+                  c.reviewReasons.map((r) => SCAN_REVIEW_LABELS[r] || r).join(', ')
+                )}</span>`
               : ''
           }
           ${
@@ -1024,11 +1050,11 @@ function renderScanKeywords(): void {
 
   tEl.innerHTML = state.scanKeywords.tickets.length
     ? state.scanKeywords.tickets.map((kw) => renderChip('tickets', kw)).join('')
-    : '<span class="text-[11px] text-slate-500 italic">No ticket keywords (will match any airline keyword)</span>';
+    : '<span class="text-[11px] text-slate-500 italic">No extra ticket keywords (built-in flight phrases are always searched)</span>';
 
   aEl.innerHTML = state.scanKeywords.airlines.length
     ? state.scanKeywords.airlines.map((kw) => renderChip('airlines', kw)).join('')
-    : '<span class="text-[11px] text-slate-500 italic">No airline/OTA keywords (will match any ticket keyword)</span>';
+    : '<span class="text-[11px] text-slate-500 italic">No airline/OTA keywords (optional: names only add extra matches)</span>';
 
   if (badge) badge.textContent = String(state.scanKeywords.tickets.length + state.scanKeywords.airlines.length);
   if (preview) preview.textContent = buildGmailFlightQuery(state.scanKeywords);
@@ -1072,7 +1098,13 @@ function setScanProgress(visible: boolean, text = '', pct = 0): void {
   if (barEl) barEl.style.width = `${Math.max(4, Math.min(100, pct))}%`;
 }
 
-function applyScannedCandidate(c: ScannedCandidate): 'added' | 'updated' {
+/**
+ * Adds or updates a flight from a scan candidate. Airline markup and boarding passes are
+ * authoritative, and a flight the user ticked and imported themselves is confirmed by them; both are
+ * stored as verified so the automatic clean-up never removes them.
+ */
+function applyScannedCandidate(c: ScannedCandidate, userConfirmed = false): 'added' | 'updated' {
+  const verified = userConfirmed || c.evidence === 'structured' || c.evidence === 'boarding_pass';
   if (c.updateExistingId) {
     const ex = state.flights.find((x) => x.id === c.updateExistingId);
     if (ex) {
@@ -1081,6 +1113,7 @@ function applyScannedCandidate(c: ScannedCandidate): 'added' | 'updated' {
       if (c.arrTime) ex.arrTime = c.arrTime;
       if (c.seat) ex.seat = c.seat;
       if (c.pnr && !ex.pnr) ex.pnr = c.pnr;
+      if (verified) ex.verified = true;
       ex.status = ex.date > state.todayIso ? 'upcoming' : 'past';
       return 'updated';
     }
@@ -1097,6 +1130,7 @@ function applyScannedCandidate(c: ScannedCandidate): 'added' | 'updated' {
     if (c.arrTime && !existingExact.arrTime) existingExact.arrTime = c.arrTime;
     if (c.seat && !existingExact.seat) existingExact.seat = c.seat;
     if (c.pnr && !existingExact.pnr) existingExact.pnr = c.pnr;
+    if (verified) existingExact.verified = true;
     return 'updated';
   }
   state.flights.push({
@@ -1114,7 +1148,8 @@ function applyScannedCandidate(c: ScannedCandidate): 'added' | 'updated' {
     aircraft: '',
     operatingAirline: '',
     status: c.status,
-    source: 'scan'
+    source: 'scan',
+    ...(verified ? { verified: true } : {})
   });
   return 'added';
 }
@@ -1132,8 +1167,12 @@ function commitAutoScannedResults(
     (c) =>
       !c.isCancelled &&
       !c.isDuplicate &&
+      !(c.reviewReasons && c.reviewReasons.length) &&
       (!paxFilterActive || c.passengerMatchStatus === 'matched')
   );
+  const reviewCount = candidates.filter(
+    (c) => !c.isCancelled && !c.isDuplicate && c.reviewReasons && c.reviewReasons.length
+  ).length;
   const validSet = new Set(validNew.map((c) => c.cid));
   const unmatchedCount = paxFilterActive
     ? candidates.filter(
@@ -1168,7 +1207,8 @@ function commitAutoScannedResults(
     state.scannedCandidates = candidates.filter((c) => !validSet.has(c.cid));
     renderScanResults();
     const unmatchedNote =
-      unmatchedCount > 0 ? ` · ${unmatchedCount} awaiting passenger review` : '';
+      (unmatchedCount > 0 ? ` · ${unmatchedCount} awaiting passenger review` : '') +
+      (reviewCount > 0 ? ` · ${reviewCount} need your review` : '');
     showToast(
       `Auto-synced ${accountEmail}: ${added} added${updated ? `, ${updated} schedule updated` : ''}${unmatchedNote}!`
     );
@@ -1223,7 +1263,9 @@ function startGmailOAuthConnect(loginHint = ''): void {
           const scanPdfToggle = document.getElementById('scanPdfToggle') as HTMLInputElement | null;
           const incToggle = document.getElementById('incrementalScanToggle') as HTMLInputElement | null;
 
-          const { email, candidates } = await executeLiveGmailScan({
+          setScanProgress(true, 'Loading worldwide airport & airline catalog...', 5);
+          await waitForCatalogs();
+          const { email, candidates, stats } = await executeLiveGmailScan({
             accessToken: resp.access_token,
             scanRange: (rangeSel?.value as 'all' | '3y' | '1y') || 'all',
             scanPdfs: scanPdfToggle ? scanPdfToggle.checked : true,
@@ -1237,6 +1279,15 @@ function startGmailOAuthConnect(loginHint = ''): void {
           });
           window.setTimeout(() => setScanProgress(false), 1200);
           commitAutoScannedResults(email, candidates, 'Gmail OAuth');
+          if (stats.failed > 0 || stats.truncated) {
+            window.setTimeout(() => {
+              showToast(
+                `${stats.matched} emails checked${stats.failed ? ` · ${stats.failed} could not be read (will retry next scan)` : ''}${
+                  stats.truncated ? ' · limit reached, narrow the date range or re-scan' : ''
+                }`
+              );
+            }, 2600);
+          }
         } catch (err) {
           setScanProgress(false);
           const msg = err instanceof Error ? err.message : 'Check OAuth Client ID & origin';
@@ -2178,7 +2229,7 @@ function bindEvents(): void {
       return;
     }
     const importedIds = new Set(toImport.map((c) => c.cid));
-    toImport.forEach((c) => applyScannedCandidate(c));
+    toImport.forEach((c) => applyScannedCandidate(c, true));
     state.scannedCandidates = state.scannedCandidates.filter((c) => !importedIds.has(c.cid));
     if (state.scannedCandidates.length === 0) {
       const pasteEl = document.getElementById('emailPasteInput') as HTMLTextAreaElement | null;
@@ -2388,7 +2439,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   void hydrateFromIndexedDB();
-  void syncGlobalCatalogs(AIRPORTS, AIRLINES, PLANES, () => {
+  catalogSyncPromise = syncGlobalCatalogs(AIRPORTS, AIRLINES, PLANES, () => {
     updateCatalogStatusBanner();
     renderStats();
     mapController.drawCountries();

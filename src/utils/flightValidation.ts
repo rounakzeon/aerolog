@@ -405,23 +405,31 @@ export function isLegitAirlineRoute(
   return false;
 }
 
+/**
+ * Decides whether a stored flight is junk produced by an older, looser scanner. It runs
+ * automatically, so it only ever judges unverified scan imports and only on evidence it can check:
+ * - flights the user entered, baseline flights and verified imports (airline markup, boarding
+ *   pass, or reviewed by the user) are never removed;
+ * - airlines/airports unknown to the catalog (e.g. before the worldwide catalog has loaded) are not
+ *   judged, rather than deleted.
+ */
 export function isFlightHallucination(
   f: FlightRecord,
   airports: Record<string, Airport>,
   airlines: Record<string, Airline>,
   baselineIds: Set<string> = new Set()
 ): boolean {
-  if (!isLegitAirline(f.airline, airlines)) return true;
+  const isProtected = baselineIds.has(f.id) || f.source === 'baseline' || f.source === 'manual' || f.verified === true;
+  if (isProtected) return false;
+
+  if (f.from === f.to) return true;
   if (isGenericFlightNo(f.flightNo, f.airline) || !/\d/.test(String(f.flightNo || ''))) return true;
-  if (!airports[f.from] || !airports[f.to] || f.from === f.to) return true;
-  if (!isLegitAirlineRoute(f.airline, f.from, f.to, airports, airlines)) return true;
+  if (!isValidPnr(f.pnr)) return true;
 
-  const isProtectedSource = baselineIds.has(f.id) || f.source === 'baseline' || f.source === 'manual';
-  if (!isProtectedSource && !isValidPnr(f.pnr)) {
-    return true;
-  }
-
-  return false;
+  const al = airlines[String(f.airline || '').toUpperCase()];
+  if (!al || al.isCatalogOnly) return false;
+  if (!airports[f.from] || !airports[f.to]) return false;
+  return !isLegitAirlineRoute(f.airline, f.from, f.to, airports, airlines);
 }
 
 export function removeHallucinatedFlights(
@@ -667,11 +675,12 @@ export function applyPassengerFilterToCandidates(
       };
     }
     const status = matchesPassengerKeyword(passengers, filter!.keyword);
+    const needsReview = Boolean(cand.reviewReasons && cand.reviewReasons.length);
     return {
       ...cand,
       passengers,
       passengerMatchStatus: status,
-      selected: status === 'matched' ? !cand.isCancelled && !cand.isDuplicate : false
+      selected: status === 'matched' ? !cand.isCancelled && !cand.isDuplicate && !needsReview : false
     };
   });
 }

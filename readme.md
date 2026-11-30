@@ -21,11 +21,15 @@ Designed with an OLED dark-mode cockpit interface and thumb-friendly bottom navi
 ### 3. Country Airline Checklist ("Yet to Fly")
 - Tracks active scheduled passenger airlines flown vs. **Yet to Fly**, including India's 9 DGCA-verified carriers (`6E`, `AI`, `IX`, `QP`, `SG`, `9I`, `S5`, `IC`, `I7`) alongside separate **Legacy / Defunct** preservation (e.g., Vistara `UK`, Go First `G8`), plus Thailand, Singapore, UAE, UK, and Japan.
 
-### 4. Automatic 3-Tier Gmail, PDF & Cloud Drive Sync
-- **Tier 1 (JSON-LD):** Parses structured Schema.org `FlightReservation` metadata embedded in airline confirmations.
-- **Tier 2 (IATA BCBP):** Decodes `M1...` boarding pass strings (with Julian day year inference across Dec/Jan boundaries).
-- **Tier 3 (Text / PDF Heuristic):** Bundled Mozilla `pdfjs-dist` extracts text from PDF e-tickets/boarding passes locally alongside multi-leg route pairing, stopword filtering, cancellation detection, and schedule-update merging.
-- **Incremental Scan Cache & Private Drive AppData Sync:** Caches processed Gmail message IDs in IndexedDB and optionally backs up/restores your log privately to Google Drive `appDataFolder`.
+### 4. Automatic Gmail, PDF & Cloud Drive Sync
+Every matching email is read in full (HTML with attributes intact, plain text, PDF/HTML/ICS attachments) and three independent sources are **merged**, never short-circuited:
+- **Airline data:** Schema.org `FlightReservation` in JSON-LD **or microdata** (Amadeus/Sabre-generated airline mail), all legs. Treated as authoritative.
+- **Boarding passes:** every IATA BCBP barcode string (including ones hidden in HTML attributes), every leg, with the year taken from the email's date.
+- **Text:** a segment-based reader that ties each flight number to the route, travel date, times and PNR in its own neighbourhood. Handles airport codes in any layout (arrows, dashes, `CITY/CODE`, tables, `From:`/`To:` labels), city/airport **names** resolved through the catalog (unique matches only), all common date formats (`15 Jan'27`, `15th January 2027`, `15.01.2027`, year-less dates inferred from the email date), and ignores booking/issue/birth dates, boarding/gate times and cancellation boilerplate.
+
+**No hallucinations:** text-derived flights need a flight number with context (a "Flight" label, the airline named in the email, or a route on the same line), a route, a travel date and a PNR; promotions, trains, buses, hotels and aircraft types are rejected. Real-but-unusual flights (codeshares, fifth-freedom routes, airlines outside the verified list, inferred years) are **listed for review instead of being dropped or auto-imported**. Flights from airline data, boarding passes, or ones you import yourself are marked verified and are never removed by the automatic clean-up.
+
+**Gmail search & caching:** built-in flight phrases are always searched and airline names only *add* matches, so mail from any airline or agency is found; there is no message cap. Results are cached per message and per parser version, so incremental scans replay earlier finds (nothing is silently skipped) and parser upgrades automatically re-read old mail. Optionally back up/restore your log privately to Google Drive `appDataFolder`.
 
 ---
 

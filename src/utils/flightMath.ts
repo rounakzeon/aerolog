@@ -122,13 +122,52 @@ export function formatGmailTerm(term: string): string {
   return /\s|-/.test(clean) ? `"${clean}"` : clean;
 }
 
+// Phrases that identify flight booking / check-in emails from any airline or travel agency.
+// Always searched, so saved keyword lists from older versions cannot narrow the scan.
+export const CORE_FLIGHT_SEARCH_TERMS = [
+  'boarding pass',
+  'e-ticket',
+  'eticket',
+  'electronic ticket',
+  'itinerary',
+  'PNR',
+  'booking reference',
+  'booking confirmation',
+  'flight confirmation',
+  'flight booking',
+  'flight ticket',
+  'record locator',
+  'confirmation code',
+  'travel documents',
+  'web check-in',
+  'online check-in'
+];
+
+/**
+ * Gmail search for flight emails. Airline/OTA names are *optional* context: an email matches if it
+ * contains any core/ticket phrase, or talks about a flight booking, or names a listed airline in a
+ * flight context. (Previously ticket AND airline terms were both required, so any airline missing
+ * from the list was never fetched.)
+ */
 export function buildGmailFlightQuery(keywords: ScanKeywords): string {
-  const tTerms = keywords.tickets.map(formatGmailTerm).filter(Boolean);
-  const aTerms = keywords.airlines.map(formatGmailTerm).filter(Boolean);
-  const parts: string[] = [];
-  if (tTerms.length) parts.push(`(${tTerms.join(' OR ')})`);
-  if (aTerms.length) parts.push(`(${aTerms.join(' OR ')})`);
-  return parts.length ? parts.join(' ') : '("e-ticket" OR "PNR")';
+  const seen = new Set<string>();
+  const ticketTerms: string[] = [];
+  for (const raw of [...CORE_FLIGHT_SEARCH_TERMS, ...(keywords.tickets || [])]) {
+    const t = formatGmailTerm(raw);
+    if (t && !seen.has(t.toLowerCase())) {
+      seen.add(t.toLowerCase());
+      ticketTerms.push(t);
+    }
+  }
+  const airlineTerms = Array.from(new Set((keywords.airlines || []).map(formatGmailTerm).filter(Boolean)));
+  const groups = [
+    `{${ticketTerms.join(' ')}}`,
+    '((flight OR flights) (booking OR confirmation OR confirmed OR reservation OR ticket OR itinerary OR "check-in"))'
+  ];
+  if (airlineTerms.length) {
+    groups.push(`((${airlineTerms.join(' OR ')}) (flight OR booking OR ticket OR itinerary OR reservation OR PNR))`);
+  }
+  return groups.join(' OR ');
 }
 
 export function getFlownActiveAirlinesForCountry(
@@ -252,7 +291,8 @@ export function validateFlightRecord(raw: unknown): FlightRecord | null {
     aircraft: String(obj.aircraft || '').trim().slice(0, 40),
     operatingAirline: String(obj.operatingAirline || '').trim().toUpperCase().slice(0, 4),
     status,
-    ...(source ? { source } : {})
+    ...(source ? { source } : {}),
+    ...(obj.verified === true ? { verified: true } : {})
   };
 }
 

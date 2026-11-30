@@ -54,6 +54,12 @@ export interface FlightRecord {
   operatingAirline?: string;
   status: FlightStatus;
   source?: FlightSource;
+  /**
+   * True when the flight came from authoritative data (airline Schema.org markup or a boarding-pass
+   * barcode) or the user explicitly reviewed and imported it. Verified flights are never removed by
+   * the automatic hallucination clean-up.
+   */
+  verified?: boolean;
 }
 
 export interface ConnectedAccount {
@@ -70,6 +76,17 @@ export interface ScanKeywords {
 }
 
 export type PassengerMatchStatus = 'matched' | 'unknown' | 'mismatch';
+
+/** Where a scanned flight came from, strongest first. */
+export type ScanEvidence = 'structured' | 'boarding_pass' | 'text';
+
+/** Why a plausible flight was surfaced for manual review instead of being auto-imported. */
+export type ScanReviewReason =
+  | 'unusual_route'
+  | 'airline_not_verified'
+  | 'airport_not_in_catalog'
+  | 'year_inferred'
+  | 'ambiguous_date';
 
 export interface ScannedCandidate {
   cid: string;
@@ -92,6 +109,8 @@ export interface ScannedCandidate {
   updateExistingId?: string;
   passengers?: string[];
   passengerMatchStatus?: PassengerMatchStatus;
+  evidence: ScanEvidence;
+  reviewReasons?: ScanReviewReason[];
   selected: boolean;
 }
 

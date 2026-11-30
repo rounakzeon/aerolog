@@ -202,8 +202,12 @@ test('parseCsvRow and buildGmailFlightQuery handle quoted fields cleanly', () =>
   assert.deepEqual(row, ['3024', 'Bengaluru, Kempegowda Intl', 'India', 'BLR']);
 
   const q = buildGmailFlightQuery({
-    tickets: ['e-ticket', 'PNR'],
+    tickets: ['e-ticket', 'PNR', 'trip summary'],
     airlines: ['IndiGo', 'Air India']
   });
-  assert.equal(q, '("e-ticket" OR PNR) (IndiGo OR "Air India")');
+  // Ticket phrases and airline names are alternatives (OR), never both required
+  assert.ok(q.startsWith('{"boarding pass" "e-ticket" '));
+  assert.ok(q.includes('"trip summary"}'));
+  assert.ok(q.endsWith('OR ((IndiGo OR "Air India") (flight OR booking OR ticket OR itinerary OR reservation OR PNR))'));
+  assert.equal((q.match(/"e-ticket"/g) || []).length, 1);
 });
