@@ -11,18 +11,18 @@ import {
 import { base64UrlToBytes, collectGmailMessageParts, decodeBytes, type GmailMessagePart } from './gmailMessage';
 
 export const GMAIL_API = 'https://gmail.googleapis.com/gmail/v1/users/me';
-/** Safety ceiling only; incremental scans make re-runs cheap. */
-export const MAX_SCAN_MESSAGES = 5000;
-const CONCURRENCY = 4;
-
-export interface ScanCache {
-  get(key: string): Promise<CachedScan | undefined>;
-  set(key: string, value: CachedScan): Promise<void>;
-}
+/** Parallel message downloads; Gmail allows ~50 message reads/second per user, 429s back off. */
+const CONCURRENCY = 10;
 
 export interface CachedScan {
   ts: number;
   legs: ExtractedLeg[];
+}
+
+export interface ScanCache {
+  /** Every cached entry whose key starts with `prefix`, read in one pass (fast for lakhs of emails). */
+  loadAll(prefix: string): Promise<Map<string, CachedScan>>;
+  set(key: string, value: CachedScan): Promise<void>;
 }
 
 export interface GmailScanDeps {
@@ -30,6 +30,14 @@ export interface GmailScanDeps {
   fetchJson: <T>(url: string) => Promise<T>;
   cache: ScanCache;
   extractPdfText: (bytes: Uint8Array) => Promise<string>;
+}
+
+/** The Google access token expired or was revoked (tokens last about one hour). */
+export class GmailAuthError extends Error {
+  constructor(message = 'Gmail access expired') {
+    super(message);
+    this.name = 'GmailAuthError';
+  }
 }
 
 export interface GmailScanOptions {
@@ -46,10 +54,14 @@ export interface GmailScanOptions {
 }
 
 export interface GmailScanStats {
+  /** Emails matching the search (all of them are scanned; there is no cap). */
   matched: number;
+  /** Emails processed in this run (downloaded or replayed from cache). */
+  scanned: number;
   fromCache: number;
   failed: number;
-  truncated: boolean;
+  /** The scan stopped because Gmail access expired; progress is saved and a re-scan resumes. */
+  authExpired: boolean;
 }
 
 interface GmailFullMessage {
@@ -59,34 +71,12 @@ interface GmailFullMessage {
   payload?: GmailMessagePart;
 }
 
-export function scanCacheKey(email: string, msgId: string, scanPdfs: boolean): string {
-  return `v${EMAIL_PARSER_VERSION}:${scanPdfs ? 'pdf' : 'nopdf'}:${email.toLowerCase()}:${msgId}`;
+export function scanCachePrefix(email: string, scanPdfs: boolean): string {
+  return `v${EMAIL_PARSER_VERSION}:${scanPdfs ? 'pdf' : 'nopdf'}:${email.toLowerCase()}:`;
 }
 
-export async function listMatchingMessageIds(
-  deps: GmailScanDeps,
-  query: string,
-  onPage?: (count: number) => void
-): Promise<{ ids: string[]; truncated: boolean }> {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  let pageToken = '';
-  for (;;) {
-    const url = `${GMAIL_API}/messages?maxResults=500&q=${encodeURIComponent(query)}${
-      pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
-    }`;
-    const page = await deps.fetchJson<{ messages?: Array<{ id: string }>; nextPageToken?: string }>(url);
-    for (const m of page.messages || []) {
-      if (m?.id && !seen.has(m.id)) {
-        seen.add(m.id);
-        ids.push(m.id);
-      }
-    }
-    onPage?.(ids.length);
-    if (!page.nextPageToken) return { ids, truncated: false };
-    if (ids.length >= MAX_SCAN_MESSAGES) return { ids: ids.slice(0, MAX_SCAN_MESSAGES), truncated: true };
-    pageToken = page.nextPageToken;
-  }
+export function scanCacheKey(email: string, msgId: string, scanPdfs: boolean): string {
+  return scanCachePrefix(email, scanPdfs) + msgId;
 }
 
 /** Fetches one message with everything the parser can use and extracts its flight legs. */
@@ -139,49 +129,133 @@ export async function extractLegsFromGmailMessage(
   );
 }
 
+function formatCount(n: number): string {
+  return n.toLocaleString('en-IN');
+}
+
+/**
+ * Scans every email matching `query` — no cap, whether hundreds or lakhs. Listing and processing
+ * run concurrently, cached messages are replayed instead of re-downloaded, and if Gmail access
+ * expires mid-way the scan stops cleanly so the next scan resumes from where it stopped.
+ */
 export async function runGmailScan(
   deps: GmailScanDeps,
   opts: GmailScanOptions
 ): Promise<{ candidates: ScannedCandidate[]; stats: GmailScanStats }> {
   const { email, onProgress } = opts;
-  onProgress(true, `Searching ${email} for flight emails...`, 15);
-  const { ids, truncated } = await listMatchingMessageIds(deps, opts.query, (n) =>
-    onProgress(true, `Searching ${email}: ${n} matching emails so far...`, 18)
-  );
-  const stats: GmailScanStats = { matched: ids.length, fromCache: 0, failed: 0, truncated };
-  if (ids.length === 0) return { candidates: [], stats };
+  const stats: GmailScanStats = { matched: 0, scanned: 0, fromCache: 0, failed: 0, authExpired: false };
+  const prefix = scanCachePrefix(email, opts.scanPdfs);
+
+  onProgress(true, `Preparing scan of ${email}...`, 12);
+  const cached = opts.incremental ? await deps.cache.loadAll(prefix).catch(() => new Map<string, CachedScan>()) : new Map();
+
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  let listingDone = false;
+  let estimate = 0;
+  let stop = false;
+  let listError: unknown = null;
+  let wake: Array<() => void> = [];
+  const notify = () => {
+    const w = wake;
+    wake = [];
+    w.forEach((fn) => fn());
+  };
 
   const allLegs: ExtractedLeg[] = [];
-  let done = 0;
-  let cursor = 0;
+  let flightsFound = 0;
+  let lastReport = 0;
+  const report = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastReport < 250) return;
+    lastReport = now;
+    const total = Math.max(ids.length, listingDone ? 0 : estimate);
+    const totalText = listingDone ? formatCount(ids.length) : `${formatCount(total)}+`;
+    const pct = total ? 15 + Math.round((stats.scanned / total) * 83) : 15;
+    onProgress(
+      true,
+      `Scanning ${email}: ${formatCount(stats.scanned)} of ${totalText} emails · ${flightsFound} flight${
+        flightsFound === 1 ? '' : 's'
+      } found · ${formatCount(stats.fromCache)} cached${stats.failed ? ` · ${stats.failed} failed` : ''}`,
+      Math.min(98, pct)
+    );
+  };
 
+  const lister = async () => {
+    let pageToken = '';
+    try {
+      while (!stop) {
+        const url = `${GMAIL_API}/messages?maxResults=500&q=${encodeURIComponent(opts.query)}${
+          pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+        }`;
+        const page = await deps.fetchJson<{
+          messages?: Array<{ id: string }>;
+          nextPageToken?: string;
+          resultSizeEstimate?: number;
+        }>(url);
+        if (!estimate && page.resultSizeEstimate) estimate = page.resultSizeEstimate;
+        for (const m of page.messages || []) {
+          if (m?.id && !seen.has(m.id)) {
+            seen.add(m.id);
+            ids.push(m.id);
+          }
+        }
+        notify();
+        report();
+        if (!page.nextPageToken) break;
+        pageToken = page.nextPageToken;
+      }
+    } catch (err) {
+      listError = err;
+      if (err instanceof GmailAuthError) stats.authExpired = true;
+      stop = true;
+    } finally {
+      listingDone = true;
+      notify();
+    }
+  };
+
+  let cursor = 0;
   const worker = async () => {
-    while (cursor < ids.length) {
+    for (;;) {
+      if (stop) return;
+      if (cursor >= ids.length) {
+        if (listingDone) return;
+        await new Promise<void>((resolve) => wake.push(resolve));
+        continue;
+      }
       const msgId = ids[cursor++];
-      const key = scanCacheKey(email, msgId, opts.scanPdfs);
+      const key = prefix + msgId;
       try {
-        const cached = opts.incremental ? await deps.cache.get(key) : undefined;
-        if (cached && Array.isArray(cached.legs)) {
-          allLegs.push(...cached.legs);
+        const hit = cached.get(key);
+        let legs: ExtractedLeg[];
+        if (hit && Array.isArray(hit.legs)) {
+          legs = hit.legs;
           stats.fromCache++;
         } else {
-          const legs = await extractLegsFromGmailMessage(deps, msgId, opts);
-          allLegs.push(...legs);
+          legs = await extractLegsFromGmailMessage(deps, msgId, opts);
           // Only fully processed messages are cached; failures are retried on the next scan.
           await deps.cache.set(key, { ts: Date.now(), legs });
         }
-      } catch {
+        allLegs.push(...legs);
+        flightsFound += legs.length;
+        stats.scanned++;
+      } catch (err) {
+        if (err instanceof GmailAuthError) {
+          stats.authExpired = true;
+          stop = true;
+          notify();
+          return;
+        }
         stats.failed++;
       }
-      done++;
-      onProgress(
-        true,
-        `Scanning ${email} (${done}/${ids.length} · ${stats.fromCache} cached${stats.failed ? ` · ${stats.failed} failed` : ''})...`,
-        20 + Math.round((done / ids.length) * 78)
-      );
+      report();
     }
   };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker));
+
+  await Promise.all([lister(), ...Array.from({ length: CONCURRENCY }, worker)]);
+  stats.matched = ids.length;
+  if (listError && !stats.authExpired && ids.length === 0) throw listError;
 
   const candidates = finalizeCandidates(mergeExtractedLegs(allLegs), {
     sourceLabel: email,
@@ -191,6 +265,13 @@ export async function runGmailScan(
     todayIso: opts.todayIso,
     passengerFilter: opts.passengerFilter
   });
-  onProgress(true, `Finished scanning ${email}!`, 100);
+  report(true);
+  onProgress(
+    true,
+    stats.authExpired
+      ? `Paused ${email} after ${formatCount(stats.scanned)} emails (Gmail access expired) — re-scan to continue`
+      : `Finished scanning ${formatCount(stats.scanned)} emails in ${email}!`,
+    100
+  );
   return { candidates, stats };
 }

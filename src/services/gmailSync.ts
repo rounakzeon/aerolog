@@ -9,7 +9,7 @@ import type {
 import { AeroDB } from '../storage/db';
 import { buildGmailFlightQuery, getTodayIso, validateFlightRecord } from '../utils/flightMath';
 import { extractTextFromPdfBytes } from '../parsers/pdfParser';
-import { GMAIL_API, runGmailScan, type CachedScan, type GmailScanStats } from './gmailScanCore';
+import { GMAIL_API, GmailAuthError, runGmailScan, type CachedScan, type GmailScanStats } from './gmailScanCore';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
@@ -65,6 +65,7 @@ export async function executeLiveGmailScan(
   const headers = { Authorization: `Bearer ${accessToken}` };
   const fetchJson = async <T>(url: string): Promise<T> => {
     const res = await fetchWithBackoff(url, { headers });
+    if (res.status === 401) throw new GmailAuthError();
     if (!res.ok) throw new Error(`Gmail request failed (${res.status})`);
     return (await res.json()) as T;
   };
@@ -81,7 +82,7 @@ export async function executeLiveGmailScan(
     {
       fetchJson,
       cache: {
-        get: (key) => AeroDB.get<CachedScan>('scannedMsgs', key),
+        loadAll: (prefix) => AeroDB.getAllWithPrefix<CachedScan>('scannedMsgs', prefix),
         set: (key, value) => AeroDB.set('scannedMsgs', key, value)
       },
       extractPdfText: extractTextFromPdfBytes

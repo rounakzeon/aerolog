@@ -63,6 +63,28 @@ export const AeroDB = {
     }
   },
 
+  /** Reads every entry whose key starts with `prefix` in a single cursor pass. */
+  async getAllWithPrefix<T = unknown>(store: StoreName, prefix: string): Promise<Map<string, T>> {
+    const out = new Map<string, T>();
+    try {
+      const db = await this.open();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(store, 'readonly');
+        const req = tx.objectStore(store).openCursor(IDBKeyRange.bound(prefix, `${prefix}￿`));
+        req.onsuccess = () => {
+          const cursor = req.result;
+          if (!cursor) return resolve();
+          out.set(String(cursor.key), cursor.value as T);
+          cursor.continue();
+        };
+        req.onerror = () => reject(req.error);
+      });
+    } catch {
+      // unreadable cache: the scan simply downloads everything again
+    }
+    return out;
+  },
+
   async clearStore(store: StoreName): Promise<void> {
     try {
       const db = await this.open();

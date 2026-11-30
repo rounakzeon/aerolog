@@ -1279,12 +1279,16 @@ function startGmailOAuthConnect(loginHint = ''): void {
           });
           window.setTimeout(() => setScanProgress(false), 1200);
           commitAutoScannedResults(email, candidates, 'Gmail OAuth');
-          if (stats.failed > 0 || stats.truncated) {
+          if (stats.authExpired) {
             window.setTimeout(() => {
               showToast(
-                `${stats.matched} emails checked${stats.failed ? ` · ${stats.failed} could not be read (will retry next scan)` : ''}${
-                  stats.truncated ? ' · limit reached, narrow the date range or re-scan' : ''
-                }`
+                `Gmail access expired after ${stats.scanned.toLocaleString('en-IN')} emails. Progress is saved — tap Re-scan to continue where it stopped.`
+              );
+            }, 2600);
+          } else if (stats.failed > 0) {
+            window.setTimeout(() => {
+              showToast(
+                `${stats.matched.toLocaleString('en-IN')} emails checked · ${stats.failed} could not be read (will retry next scan)`
               );
             }, 2600);
           }
