@@ -164,11 +164,11 @@
             </button>
           </div>
 
-          <!-- Legend Pill -->
-          <div class="pointer-events-none absolute bottom-3 left-2.5 z-10 flex items-center gap-3 rounded-xl border border-slate-800/90 bg-slate-950/85 px-2.5 py-1.5 text-[10px] text-slate-300 backdrop-blur-md">
-            <span class="flex items-center gap-1.5"><span class="h-0.5 w-3.5 rounded bg-sky-400"></span>Past</span>
-            <span class="flex items-center gap-1.5"><span class="h-0.5 w-3.5 border-t-2 border-dashed border-amber-400"></span>Upcoming</span>
-            <span class="hidden sm:inline text-slate-400">Pinch / scroll to zoom · Tap route or symbol</span>
+          <!-- Legend Pill: route colour = travel class, dashed = upcoming -->
+          <div class="pointer-events-none absolute bottom-3 left-2.5 z-10 flex max-w-[calc(100%-4rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-800/90 bg-slate-950/85 px-2.5 py-1.5 text-[10px] text-slate-300 backdrop-blur-md" aria-label="Route colours by travel class">
+            <div id="mapCabinLegend" class="contents"></div>
+            <span class="flex items-center gap-1.5"><span class="h-0 w-3.5 shrink-0 border-t-2 border-dashed border-slate-300"></span>Upcoming</span>
+            <span class="hidden lg:inline text-slate-400">Pinch / scroll to zoom · Tap route or symbol</span>
           </div>
         </div>
 
@@ -672,11 +672,9 @@
             <label for="inputCabin" class="mb-1 block text-xs font-medium text-slate-400">Cabin</label>
             <select id="inputCabin" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white focus:border-sky-500 focus:outline-none">
               <option value="Economy">Economy</option>
-              <option value="Basic Economy">Basic Eco</option>
-              <option value="Premium Economy">Prem. Eco</option>
+              <option value="Premium Economy">Premium Economy</option>
               <option value="Business">Business</option>
               <option value="First">First</option>
-              <option value="Private / Charter">Charter</option>
             </select>
           </div>
         </div>

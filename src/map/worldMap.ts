@@ -6,6 +6,8 @@ import type { Airline, Airport, CorridorGroup, FlightRecord } from '../types';
 import { getAirlineMeta } from '../data/airlines';
 import { escapeHtml, formatDateShort, getTodayIso, haversineKm, isFlightUpcoming } from '../utils/flightMath';
 import { ISO2_TO_NUMERIC } from './countryIsoMap';
+import { buildCorridors } from './corridors';
+import { CABIN_CLASSES, CABIN_COLORS, CABIN_SHORT_LABELS, normalizeCabin } from '../data/cabins';
 
 type CountryFeature = GeoJSON.Feature<GeoJSON.Geometry, { name?: string }>;
 
@@ -241,17 +243,7 @@ export class WorldMapController {
     const st = this.getState();
     const flights = subsetFlights || this.getFilteredFlights();
 
-    const corridorMap = new Map<string, CorridorGroup>();
-    flights.forEach((f) => {
-      const up = isFlightUpcoming(f, st.todayIso);
-      const pairKey = `${[f.from, f.to].sort().join('-')}|${f.airline}|${up ? 'U' : 'P'}`;
-      if (!corridorMap.has(pairKey)) {
-        corridorMap.set(pairKey, { from: f.from, to: f.to, airline: f.airline, upcoming: up, flights: [] });
-      }
-      corridorMap.get(pairKey)!.flights.push(f);
-    });
-
-    const corridors = Array.from(corridorMap.values());
+    const corridors = buildCorridors(flights, st.todayIso);
     const routesLayer = this.g.select('.routes-layer');
     const airportsLayer = this.g.select('.airports-layer');
     const symbolsLayer = this.g.select('.symbols-layer');
@@ -303,13 +295,15 @@ export class WorldMapController {
       const lineGen = d3.line<[number, number]>().curve(d3.curveBasis);
       const dStr = lineGen(curvedPts) || '';
       const meta = getAirlineMeta(c.airline, st.airlines);
-      const strokeColor = c.upcoming ? '#f59e0b' : st.mapAirlineFilter ? meta.accent : '#38bdf8';
+      // Each travel class has its own colour; upcoming flights are dashed (see .upcoming-arc)
+      const strokeColor = CABIN_COLORS[c.cabin];
       const baseWidth = Math.min(2.6, 1.15 + c.flights.length * 0.22);
 
       routesLayer
         .append('path')
         .attr('d', dStr)
         .attr('class', `route-arc ${c.upcoming ? 'upcoming-arc' : ''}`)
+        .attr('data-cabin', c.cabin)
         .attr('data-base-width', baseWidth)
         .attr('stroke', strokeColor)
         .attr('stroke-width', baseWidth / Math.pow(currentK, 0.72))
@@ -342,8 +336,8 @@ export class WorldMapController {
             .attr('height', 18)
             .attr('rx', 5)
             .attr('fill', meta.color)
-            .attr('stroke', c.upcoming ? '#f59e0b' : 'rgba(255,255,255,0.65)')
-            .attr('stroke-width', c.upcoming ? 1.5 : 0.9);
+            .attr('stroke', strokeColor)
+            .attr('stroke-width', 1.5);
 
           g.append('text')
             .attr('x', 0)
@@ -381,7 +375,7 @@ export class WorldMapController {
         .attr('class', 'airport-dot')
         .attr('r', 3.4 / Math.pow(currentK, 0.65))
         .attr('fill', '#ffffff')
-        .attr('stroke', '#38bdf8')
+        .attr('stroke', '#64748b') // neutral: blue is the Economy route colour
         .attr('stroke-width', 1.3 / Math.pow(currentK, 0.65));
 
       if (st.showLabels) {
@@ -401,6 +395,7 @@ export class WorldMapController {
       }
     });
 
+    renderCabinLegend(flights);
     this.onRenderChips();
   }
 
@@ -542,6 +537,18 @@ export class WorldMapController {
       ctx.strokeRect(48, mapY, W - 96, mapH);
       ctx.drawImage(img, 56, mapY + 12, W - 112, mapH - 24);
 
+      // Class colour key, so the shared image explains its route colours
+      const shownCabins = new Set(this.getFilteredFlights().map((f) => normalizeCabin(f.cabin)));
+      let keyX = 64;
+      ctx.font = '600 24px Inter, sans-serif';
+      CABIN_CLASSES.filter((c) => shownCabins.has(c)).forEach((c) => {
+        ctx.fillStyle = CABIN_COLORS[c];
+        ctx.fillRect(keyX, mapY + mapH + 22, 34, 6);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(c, keyX + 46, mapY + mapH + 34);
+        keyX += 46 + ctx.measureText(c).width + 40;
+      });
+
       const pct = Math.round(
         (statsSummary.worldAirlinesFlownCount / Math.max(1, statsSummary.worldAirlinesTotalCount)) * 100
       );
@@ -594,6 +601,27 @@ export class WorldMapController {
   }
 }
 
+/** Fills the map's colour key: one entry per class with how many shown flights flew it. */
+export function renderCabinLegend(flights: FlightRecord[]): void {
+  const el = document.getElementById('mapCabinLegend');
+  if (!el) return;
+  const counts = new Map<string, number>();
+  flights.forEach((f) => {
+    const c = normalizeCabin(f.cabin);
+    counts.set(c, (counts.get(c) || 0) + 1);
+  });
+  el.innerHTML = CABIN_CLASSES.map((c) => {
+    const n = counts.get(c) || 0;
+    return `<span class="flex items-center gap-1.5${n ? '' : ' opacity-45'}" title="${c}: ${n} flight${n === 1 ? '' : 's'} on the map"><span class="h-[3px] w-3.5 shrink-0 rounded-full" style="background:${CABIN_COLORS[c]}"></span><span class="sm:hidden">${CABIN_SHORT_LABELS[c]}</span><span class="hidden sm:inline">${c}</span><span class="font-mono-code text-slate-500">${n}</span></span>`;
+  }).join('');
+}
+
+/** A small coloured dot + class name, used in flight lists. */
+export function cabinChipHtml(cabin: string): string {
+  const c = normalizeCabin(cabin);
+  return `<span class="inline-flex items-center gap-1"><span class="h-2 w-2 shrink-0 rounded-full" style="background:${CABIN_COLORS[c]}" aria-hidden="true"></span>${c}</span>`;
+}
+
 export function renderRouteListHtml(
   flights: FlightRecord[],
   airlines: Record<string, Airline>,
@@ -617,7 +645,7 @@ export function renderRouteListHtml(
             ${svg}
             <div>
               <div class="font-semibold text-white font-mono-code">${escapeHtml(f.flightNo)} · ${escapeHtml(f.from)} → ${escapeHtml(f.to)}</div>
-              <div class="text-[11px] text-slate-400">${formatDateShort(f.date)}${f.depTime ? ` · ${escapeHtml(f.depTime)}–${escapeHtml(f.arrTime || '')}` : ''}${f.pnr ? ` · PNR ${escapeHtml(f.pnr)}` : ''}</div>
+              <div class="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400"><span>${formatDateShort(f.date)}${f.depTime ? ` · ${escapeHtml(f.depTime)}–${escapeHtml(f.arrTime || '')}` : ''}${f.pnr ? ` · PNR ${escapeHtml(f.pnr)}` : ''} ·</span>${cabinChipHtml(f.cabin)}</div>
             </div>
           </div>
           ${badge}

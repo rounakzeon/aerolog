@@ -98,7 +98,8 @@ import {
 } from './utils/flightValidation';
 import { parseEmailText } from './parsers/emailParser';
 import { extractTextFromPdfBytes } from './parsers/pdfParser';
-import { WorldMapController, renderRouteListHtml } from './map/worldMap';
+import { WorldMapController, cabinChipHtml, renderRouteListHtml } from './map/worldMap';
+import { normalizeCabin } from './data/cabins';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
 import { attachAutocomplete } from './components/autocomplete';
 import {
@@ -188,7 +189,14 @@ function loadInitialFlightsSync(): FlightRecord[] {
   const local = readLocalJson<unknown[]>(STORAGE_KEYS.FLIGHTS);
   const seeded = readLocalString(STORAGE_KEYS.SEEDED) === '1';
   if (Array.isArray(local)) {
-    return local.map(validateFlightRecord).filter((f): f is FlightRecord => f !== null);
+    const flights = local.map(validateFlightRecord).filter((f): f is FlightRecord => f !== null);
+    // Older versions stored other cabin names ("Basic Economy", "Private / Charter"); save the
+    // four-class value so stored data and backups match what the app shows.
+    const hasOldCabin = local.some(
+      (raw) => raw !== null && typeof raw === 'object' && (raw as { cabin?: unknown }).cabin !== normalizeCabin((raw as { cabin?: unknown }).cabin)
+    );
+    if (hasOldCabin) writeLocalJson(STORAGE_KEYS.FLIGHTS, flights);
+    return flights;
   }
   if (seeded) return [];
   writeLocalString(STORAGE_KEYS.SEEDED, '1');
@@ -469,7 +477,7 @@ function openRouteInspector(corridor: CorridorGroup): void {
   const listEl = document.getElementById('inspectorList');
   if (titleEl) titleEl.textContent = `${corridor.from} ↔ ${corridor.to} · ${meta.name} (${corridor.airline})`;
   if (subEl) {
-    subEl.textContent = `${a ? a.city : corridor.from} to ${b ? b.city : corridor.to} · ${dist.toLocaleString()} km · ${corridor.flights.length} flight${corridor.flights.length > 1 ? 's' : ''}`;
+    subEl.textContent = `${a ? a.city : corridor.from} to ${b ? b.city : corridor.to} · ${dist.toLocaleString()} km · ${corridor.cabin} · ${corridor.flights.length} flight${corridor.flights.length > 1 ? 's' : ''}`;
   }
   if (listEl) {
     listEl.innerHTML = renderRouteListHtml(corridor.flights, AIRLINES, state.todayIso, false, AIRPORTS);
@@ -623,13 +631,7 @@ function renderFlightsList(): void {
                     )}</span>`
                   : ''
               }
-              ${
-                f.cabin
-                  ? `<span class="rounded-md bg-slate-900 px-2 py-0.5 text-slate-300">${escapeHtml(
-                      f.cabin
-                    )}</span>`
-                  : ''
-              }
+              <span class="rounded-md bg-slate-900 px-2 py-0.5 text-slate-300">${cabinChipHtml(f.cabin)}</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${
@@ -1256,7 +1258,7 @@ function applyScannedCandidate(c: ScannedCandidate, userConfirmed = false): 'add
     arrTime: c.arrTime,
     pnr: c.pnr,
     seat: c.seat,
-    cabin: c.cabin,
+    cabin: normalizeCabin(c.cabin),
     aircraft: '',
     operatingAirline: '',
     status: c.status,
@@ -1552,7 +1554,7 @@ function openFlightModal(editId: string | null = null, prefillAirline: string | 
     arrEl.value = f.arrTime || '';
     pnrEl.value = f.pnr || '';
     seatEl.value = f.seat || '';
-    cabinEl.value = f.cabin || 'Economy';
+    cabinEl.value = normalizeCabin(f.cabin);
     aircraftEl.value = f.aircraft || '';
     opEl.value = f.operatingAirline || '';
   } else {
@@ -2570,7 +2572,7 @@ function bindEvents(): void {
       arrTime: (document.getElementById('inputArrTime') as HTMLInputElement).value,
       pnr: (document.getElementById('inputPnr') as HTMLInputElement).value.trim().toUpperCase(),
       seat: (document.getElementById('inputSeat') as HTMLInputElement).value.trim().toUpperCase(),
-      cabin: (document.getElementById('inputCabin') as HTMLSelectElement).value,
+      cabin: normalizeCabin((document.getElementById('inputCabin') as HTMLSelectElement).value),
       aircraft: (document.getElementById('inputAircraft') as HTMLInputElement).value.trim(),
       operatingAirline: /^[A-Z0-9]{2}$/.test(opCode) ? opCode : '',
       source: existingEditing?.source || 'manual'

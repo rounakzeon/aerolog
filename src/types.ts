@@ -1,3 +1,7 @@
+import type { CabinClass } from './data/cabins';
+
+export type { CabinClass };
+
 export type FlightStatus = 'past' | 'upcoming' | 'auto';
 
 export interface Airport {
@@ -49,7 +53,8 @@ export interface FlightRecord {
   arrTime: string;
   pnr: string;
   seat: string;
-  cabin: string;
+  /** Always one of the four classes: Economy, Premium Economy, Business, First */
+  cabin: CabinClass;
   aircraft?: string;
   operatingAirline?: string;
   status: FlightStatus;
@@ -120,6 +125,7 @@ export interface CorridorGroup {
   from: string;
   to: string;
   airline: string;
+  cabin: CabinClass;
   upcoming: boolean;
   flights: FlightRecord[];
 }

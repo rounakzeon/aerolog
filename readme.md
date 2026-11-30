@@ -11,7 +11,8 @@ Designed with an OLED dark-mode cockpit interface and thumb-friendly bottom navi
 ### 1. Interactive World Flight Map & PNG Share Cards
 - **Offline Bundled Atlas Geometry:** Uses D3 v7, TopoJSON Client, and bundled `world-atlas` (`110m` default + lazy `50m` high-detail coastlines on zoom `> 2.5x`) with accurate ISO-3166 numeric + country-name highlighting.
 - **Geodesic Routes & Airline Symbols:** Plots great-circle curved arcs separating overlapping corridors by airline, with custom SVG airline livery badges on route midpoints.
-- **Past vs. Upcoming Styling & Replay:** Solid cyan arcs for flown routes and dashed amber arcs for upcoming trips, filterable by **All / Past / Upcoming** and by individual airline, plus a chronological **Replay** animation.
+- **Routes Coloured by Travel Class:** Every flight is one of four classes (**Economy**, **Premium Economy**, **Business**, **First**) and each class has its own colour on the map (sky blue, green, violet, gold), in the flight log, in route details and on the share card. The colours were checked to stay distinguishable with common colour blindness. Older cabin values such as "Basic Economy" or "Charter" are folded into these four automatically.
+- **Past vs. Upcoming Styling & Replay:** Solid arcs for flown routes and dashed arcs for upcoming trips, filterable by **All / Past / Upcoming** and by individual airline, plus a chronological **Replay** animation.
 - **Export Share Card:** Generates a 1080×1920 vertical PNG summary card of your flight map and stats privately on-device.
 
 ### 2. Worldwide Flight Logging & Accessible Search

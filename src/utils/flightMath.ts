@@ -1,5 +1,6 @@
 import type { Airline, Airport, FlightRecord, ScanKeywords } from '../types';
 import { getAirlineMeta } from '../data/airlines';
+import { normalizeCabin } from '../data/cabins';
 
 export function getTodayIso(now = new Date()): string {
   const y = now.getFullYear();
@@ -287,7 +288,7 @@ export function validateFlightRecord(raw: unknown): FlightRecord | null {
     arrTime,
     pnr: String(obj.pnr || '').trim().toUpperCase().slice(0, 10),
     seat: String(obj.seat || '').trim().toUpperCase().slice(0, 8),
-    cabin: String(obj.cabin || 'Economy').trim().slice(0, 24),
+    cabin: normalizeCabin(obj.cabin),
     aircraft: String(obj.aircraft || '').trim().slice(0, 40),
     operatingAirline: String(obj.operatingAirline || '').trim().toUpperCase().slice(0, 4),
     status,
