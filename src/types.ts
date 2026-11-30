@@ -88,3 +88,32 @@ export interface CorridorGroup {
   upcoming: boolean;
   flights: FlightRecord[];
 }
+
+export type DuplicateReason =
+  | 'exact_conflict_meta'
+  | 'same_pnr_route'
+  | 'adjacent_date_flight'
+  | 'same_route_date';
+
+export interface AutoDedupResult {
+  flights: FlightRecord[];
+  removedCount: number;
+  mergedPairs: Array<{
+    keptId: string;
+    removedId: string;
+    flightNo: string;
+    date: string;
+  }>;
+}
+
+export interface AmbiguousDuplicateGroup {
+  groupId: string;
+  reason: DuplicateReason;
+  reasonLabel: string;
+  explanation: string;
+  recommendedKeepId: string;
+  flights: FlightRecord[];
+  suggestedRemoveIds: string[];
+  pairKeys: string[];
+}
+

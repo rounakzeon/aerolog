@@ -1,4 +1,5 @@
 import type { Airline } from '../types';
+import { buildGlobalAirlinesRecord } from './globalAirlines';
 
 export const WEB_CHECKIN_URLS: Record<string, string> = {
   '6E': 'https://www.goindigo.in/web-check-in.html',
@@ -15,10 +16,17 @@ export const WEB_CHECKIN_URLS: Record<string, string> = {
   QR: 'https://www.qatarairways.com/en/services-checking-in.html',
   EY: 'https://www.etihad.com/en/manage/check-in',
   LH: 'https://www.lufthansa.com/in/en/online-check-in',
-  BA: 'https://www.britishairways.com/travel/olcilandingpageauthreq/public/en_gb'
+  BA: 'https://www.britishairways.com/travel/olcilandingpageauthreq/public/en_gb',
+  FR: 'https://www.ryanair.com/gb/en/check-in',
+  U2: 'https://www.easyjet.com/en/help/boarding-and-flying/checking-in',
+  W6: 'https://wizzair.com/en-gb/information-and-services/booking-information/check-in-and-boarding',
+  DL: 'https://www.delta.com/us/en/check-in-security/overview',
+  UA: 'https://www.united.com/en/us/checkin',
+  AA: 'https://www.aa.com/i18n/plan-travel/check-in.jsp',
+  QF: 'https://www.qantas.com/au/en/travel-info/check-in.html'
 };
 
-export const CURATED_AIRLINES: Record<string, Airline> = {
+const INDIA_AND_LEGACY_AIRLINES: Record<string, Airline> = {
   // --- INDIA: 9 ACTIVE SCHEDULED PASSENGER AIRLINES ---
   '6E': {
     code: '6E',
@@ -194,36 +202,39 @@ export const CURATED_AIRLINES: Record<string, Airline> = {
     accent: '#fb923c',
     textColor: '#ffffff'
   },
+  '9W': {
+    code: '9W',
+    icao: 'JAI',
+    name: 'Jet Airways',
+    country: 'IN',
+    type: 'Defunct (Apr 2019)',
+    active: false,
+    hubs: 'BOM, DEL',
+    destinations: 0,
+    fleet: 0,
+    color: '#1e3a8a',
+    accent: '#facc15',
+    textColor: '#ffffff'
+  },
+  S2: {
+    code: 'S2',
+    icao: 'JLL',
+    name: 'JetLite (Air Sahara)',
+    country: 'IN',
+    type: 'Defunct (Merged 2019)',
+    active: false,
+    hubs: 'DEL, BOM',
+    destinations: 0,
+    fleet: 0,
+    color: '#1d4ed8',
+    accent: '#fde047',
+    textColor: '#ffffff'
+  }
+};
 
-  // --- INTERNATIONAL CARRIERS ---
-  TG: { code: 'TG', icao: 'THA', name: 'Thai Airways', country: 'TH', type: 'Flag Carrier', active: true, hubs: 'BKK', color: '#6b21a8', accent: '#f59e0b', textColor: '#ffffff' },
-  FD: { code: 'FD', icao: 'AIQ', name: 'Thai AirAsia', country: 'TH', type: 'LCC', active: true, hubs: 'DMK', color: '#dc2626', accent: '#ffffff', textColor: '#ffffff' },
-  PG: { code: 'PG', icao: 'BKP', name: 'Bangkok Airways', country: 'TH', type: 'Regional', active: true, hubs: 'BKK, USM', color: '#0284c7', accent: '#38bdf8', textColor: '#ffffff' },
-  SQ: { code: 'SQ', icao: 'SIA', name: 'Singapore Airlines', country: 'SG', type: 'Flag Carrier', active: true, hubs: 'SIN', color: '#1e3a8a', accent: '#f59e0b', textColor: '#ffffff' },
-  TR: { code: 'TR', icao: 'TGW', name: 'Scoot', country: 'SG', type: 'LCC', active: true, hubs: 'SIN', color: '#ca8a04', accent: '#fef08a', textColor: '#111827' },
-  EK: { code: 'EK', icao: 'UAE', name: 'Emirates', country: 'AE', type: 'Flag Carrier', active: true, hubs: 'DXB', color: '#b91c1c', accent: '#fcd34d', textColor: '#ffffff' },
-  EY: { code: 'EY', icao: 'ETD', name: 'Etihad Airways', country: 'AE', type: 'Flag Carrier', active: true, hubs: 'AUH', color: '#92400e', accent: '#fbbf24', textColor: '#ffffff' },
-  FZ: { code: 'FZ', icao: 'FDB', name: 'flydubai', country: 'AE', type: 'LCC', active: true, hubs: 'DXB', color: '#0369a1', accent: '#f97316', textColor: '#ffffff' },
-  BA: { code: 'BA', icao: 'BAW', name: 'British Airways', country: 'GB', type: 'Flag Carrier', active: true, hubs: 'LHR', color: '#1e3a8a', accent: '#ef4444', textColor: '#ffffff' },
-  VS: { code: 'VS', icao: 'VIR', name: 'Virgin Atlantic', country: 'GB', type: 'Mainline', active: true, hubs: 'LHR, MAN', color: '#be123c', accent: '#fda4af', textColor: '#ffffff' },
-  NH: { code: 'NH', icao: 'ANA', name: 'ANA All Nippon', country: 'JP', type: 'Mainline', active: true, hubs: 'HND, NRT', color: '#1d4ed8', accent: '#38bdf8', textColor: '#ffffff' },
-  JL: { code: 'JL', icao: 'JAL', name: 'Japan Airlines', country: 'JP', type: 'Flag Carrier', active: true, hubs: 'HND, NRT', color: '#b91c1c', accent: '#ffffff', textColor: '#ffffff' },
-  QR: { code: 'QR', icao: 'QTR', name: 'Qatar Airways', country: 'QA', type: 'Flag Carrier', active: true, hubs: 'DOH', color: '#881337', accent: '#f9a8d4', textColor: '#ffffff' },
-  LH: { code: 'LH', icao: 'DLH', name: 'Lufthansa', country: 'DE', type: 'Flag Carrier', active: true, hubs: 'FRA, MUC', color: '#0f172a', accent: '#facc15', textColor: '#ffffff' },
-  LX: { code: 'LX', icao: 'SWR', name: 'SWISS', country: 'CH', type: 'Flag Carrier', active: true, hubs: 'ZRH', color: '#dc2626', accent: '#ffffff', textColor: '#ffffff' },
-  MH: { code: 'MH', icao: 'MAS', name: 'Malaysia Airlines', country: 'MY', type: 'Flag Carrier', active: true, hubs: 'KUL', color: '#1e3a8a', accent: '#ef4444', textColor: '#ffffff' },
-  AK: { code: 'AK', icao: 'AXM', name: 'AirAsia', country: 'MY', type: 'LCC', active: true, hubs: 'KUL', color: '#dc2626', accent: '#ffffff', textColor: '#ffffff' },
-  KE: { code: 'KE', icao: 'KAL', name: 'Korean Air', country: 'KR', type: 'Flag Carrier', active: true, hubs: 'ICN', color: '#0284c7', accent: '#ef4444', textColor: '#ffffff' },
-  BR: { code: 'BR', icao: 'EVA', name: 'EVA Air', country: 'TW', type: 'Mainline', active: true, hubs: 'TPE', color: '#047857', accent: '#f97316', textColor: '#ffffff' },
-  VN: { code: 'VN', icao: 'HVN', name: 'Vietnam Airlines', country: 'VN', type: 'Flag Carrier', active: true, hubs: 'HAN, SGN', color: '#0e7490', accent: '#facc15', textColor: '#ffffff' },
-  PR: { code: 'PR', icao: 'PAL', name: 'Philippine Airlines', country: 'PH', type: 'Flag Carrier', active: true, hubs: 'MNL, CEB', color: '#1e3a8a', accent: '#ef4444', textColor: '#ffffff' },
-  CX: { code: 'CX', icao: 'CPA', name: 'Cathay Pacific', country: 'HK', type: 'Flag Carrier', active: true, hubs: 'HKG', color: '#065f46', accent: '#e2e8f0', textColor: '#ffffff' },
-  KC: { code: 'KC', icao: 'KZR', name: 'Air Astana', country: 'KZ', type: 'Flag Carrier', active: true, hubs: 'ALA, NQZ', color: '#1e293b', accent: '#eab308', textColor: '#ffffff' },
-  AF: { code: 'AF', icao: 'AFR', name: 'Air France', country: 'FR', type: 'Flag Carrier', active: true, hubs: 'CDG', color: '#1e3a8a', accent: '#ef4444', textColor: '#ffffff' },
-  KL: { code: 'KL', icao: 'KLM', name: 'KLM Royal Dutch', country: 'NL', type: 'Flag Carrier', active: true, hubs: 'AMS', color: '#0284c7', accent: '#e0f2fe', textColor: '#ffffff' },
-  AY: { code: 'AY', icao: 'FIN', name: 'Finnair', country: 'FI', type: 'Flag Carrier', active: true, hubs: 'HEL', color: '#1e3a8a', accent: '#93c5fd', textColor: '#ffffff' },
-  SK: { code: 'SK', icao: 'SAS', name: 'SAS Scandinavian', country: 'SE', type: 'Flag Carrier', active: true, hubs: 'ARN, CPH, OSL', color: '#1d4ed8', accent: '#cbd5e1', textColor: '#ffffff' },
-  TK: { code: 'TK', icao: 'THY', name: 'Turkish Airlines', country: 'TR', type: 'Flag Carrier', active: true, hubs: 'IST', color: '#b91c1c', accent: '#ffffff', textColor: '#ffffff' }
+export const CURATED_AIRLINES: Record<string, Airline> = {
+  ...buildGlobalAirlinesRecord(),
+  ...INDIA_AND_LEGACY_AIRLINES
 };
 
 export function getAirlineMeta(code: string, airlines: Record<string, Airline>): Airline {

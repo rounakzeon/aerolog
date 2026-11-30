@@ -213,12 +213,45 @@
               <i data-lucide="arrow-up-down" class="h-3.5 w-3.5"></i>
               <span id="sortFlightsLabel">Newest</span>
             </button>
+            <button id="runDuplicateCheckBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/20 active:scale-95 whitespace-nowrap shrink-0">
+              <i data-lucide="copy-check" class="h-3.5 w-3.5"></i>
+              <span>Check Duplicates</span>
+            </button>
           </div>
         </div>
         <p class="text-[11px] text-slate-400">
-          Pre-loaded with a <strong class="text-slate-200">24-flight baseline log (2018–2025)</strong>. Tap <strong class="text-slate-200">PNR</strong> to copy, <strong class="text-slate-200">.ics</strong> for calendar invites, or connect Gmail / clear baseline anytime in Settings.
+          Pre-loaded with a <strong class="text-slate-200">24-flight baseline log (2018–2025)</strong>. Exact duplicates are merged &amp; removed automatically in the background; uncertain matches appear below for bulk review.
         </p>
       </div>
+
+      <!-- Ambiguous Duplicate Flights Review Section (Bulk Actions) -->
+      <section id="duplicateReviewSection" aria-label="Possible Duplicate Flights Review" class="hidden glass-card rounded-2xl border border-amber-500/35 p-4 space-y-3">
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="alert-triangle" class="h-4 w-4 text-amber-400 shrink-0"></i>
+              <span>Possible Duplicates to Review</span>
+            </h2>
+            <p id="duplicateReviewSummary" class="mt-0.5 text-xs text-slate-400 tabular-nums"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="dupSelectSuggestedBtn" type="button" class="whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-500/50 hover:text-white active:scale-95">
+              Select Suggested
+            </button>
+            <button id="dupKeepAllRecommendedBtn" type="button" class="whitespace-nowrap shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 active:scale-95">
+              Keep Best in All
+            </button>
+            <button id="dupDismissAllBtn" type="button" class="whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:text-white active:scale-95">
+              Dismiss All
+            </button>
+            <button id="dupRemoveSelectedBtn" type="button" class="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition hover:bg-rose-400 disabled:opacity-45 disabled:pointer-events-none active:scale-95">
+              <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+              <span id="dupRemoveSelectedLabel">Remove Selected (0)</span>
+            </button>
+          </div>
+        </div>
+        <div id="duplicateGroupsContainer" class="space-y-3"></div>
+      </section>
 
       <div id="flightsListContainer" class="space-y-2.5"></div>
     </section>
@@ -231,9 +264,9 @@
             <h2 class="text-base font-bold text-white">Country Airline Tracker</h2>
             <p class="text-xs text-slate-400">Track active scheduled passenger airlines flown vs. yet to fly.</p>
           </div>
-          <div class="flex items-center gap-2">
-            <label for="countrySelect" class="text-xs font-medium text-slate-400">Country:</label>
-            <select id="countrySelect" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none">
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <label for="countrySelect" class="text-xs font-medium text-slate-400 shrink-0">Country:</label>
+            <select id="countrySelect" class="max-w-full min-w-0 flex-1 sm:flex-initial rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none">
               <option value="IN" selected>India (IN) — 9 Active DGCA</option>
               <option value="TH">Thailand (TH) — Major Carriers</option>
               <option value="SG">Singapore (SG) — Major Carriers</option>
@@ -493,9 +526,10 @@
         </span>
         <span class="text-[11px] font-semibold">World Map</span>
       </button>
-      <button type="button" role="tab" aria-selected="false" data-tab="flights" class="nav-btn flex flex-col items-center justify-center gap-0.5 py-1 text-slate-400 transition">
-        <span class="nav-pill flex h-8 w-14 items-center justify-center rounded-full transition">
+      <button type="button" role="tab" aria-selected="false" data-tab="flights" class="nav-btn relative flex flex-col items-center justify-center gap-0.5 py-1 text-slate-400 transition">
+        <span class="nav-pill relative flex h-8 w-14 items-center justify-center rounded-full transition">
           <i data-lucide="ticket" class="h-5 w-5"></i>
+          <span id="flightsNavDupBadge" class="hidden absolute -top-0.5 right-1 min-w-[16px] h-4 items-center justify-center rounded-full bg-amber-500 px-1 font-mono-code text-[10px] font-bold text-slate-950">0</span>
         </span>
         <span class="text-[11px] font-semibold">Flights</span>
       </button>

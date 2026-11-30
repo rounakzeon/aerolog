@@ -1,5 +1,6 @@
 import './style.css';
 import {
+  AlertTriangle,
   Award,
   ArrowUpDown,
   BadgeCheck,
@@ -7,6 +8,7 @@ import {
   CloudDownload,
   CloudUpload,
   Copy,
+  CopyCheck,
   Download,
   Globe,
   Globe2,
@@ -41,13 +43,14 @@ import { registerSW } from 'virtual:pwa-register';
 import type {
   Airline,
   Airport,
+  AmbiguousDuplicateGroup,
   ConnectedAccount,
   CorridorGroup,
   FlightRecord,
   ScanKeywords,
   ScannedCandidate
 } from './types';
-import { BASELINE_PLANES, CURATED_AIRPORTS } from './data/airports';
+import { BASELINE_PLANES, CURATED_AIRPORTS, resolveCountryName } from './data/airports';
 import { CURATED_AIRLINES, WEB_CHECKIN_URLS, getAirlineMeta, getAirlineSymbolSvg } from './data/airlines';
 import { BASELINE_FLIGHTS, DEFAULT_SCAN_KEYWORDS, SAMPLE_EMAILS } from './data/baseline';
 import {
@@ -73,17 +76,22 @@ import {
   formatAirlineOption,
   formatAirportOption,
   formatDateShort,
-  getFlownActiveAirlinesForCountry,
   getTodayIso,
   haversineKm,
   isFlightUpcoming,
+  normalizeManualFlightNo,
   validateFlightRecord
 } from './utils/flightMath';
+import {
+  autoRemoveExactDuplicates,
+  findAmbiguousDuplicateGroups
+} from './utils/duplicateChecker';
 import { parseEmailText } from './parsers/emailParser';
 import { extractTextFromPdfBytes } from './parsers/pdfParser';
 import { WorldMapController, renderRouteListHtml } from './map/worldMap';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
 import { attachAutocomplete } from './components/autocomplete';
+import { renderDuplicateReviewHtml } from './components/duplicateReview';
 import { initPwaControls } from './pwa/installPrompt';
 
 declare global {
@@ -105,6 +113,7 @@ declare global {
 }
 
 const APP_ICONS = {
+  AlertTriangle,
   Award,
   ArrowUpDown,
   BadgeCheck,
@@ -112,6 +121,7 @@ const APP_ICONS = {
   CloudDownload,
   CloudUpload,
   Copy,
+  CopyCheck,
   Download,
   Globe,
   Globe2,
@@ -175,6 +185,11 @@ function loadInitialKeywordsSync(): ScanKeywords {
   };
 }
 
+function loadInitialDismissedPairsSync(): string[] {
+  const local = readLocalJson<string[]>(STORAGE_KEYS.DISMISSED_DUPLICATES);
+  return Array.isArray(local) ? local.filter((x): x is string => typeof x === 'string') : [];
+}
+
 const state = {
   todayIso: getTodayIso(),
   flights: loadInitialFlightsSync(),
@@ -191,7 +206,11 @@ const state = {
   scannedCandidates: [] as ScannedCandidate[],
   connectedAccounts: loadInitialAccountsSync(),
   googleClientId: readLocalString(STORAGE_KEYS.CLIENT_ID),
-  scanKeywords: loadInitialKeywordsSync()
+  scanKeywords: loadInitialKeywordsSync(),
+  dismissedDuplicatePairs: loadInitialDismissedPairsSync(),
+  ambiguousGroups: [] as AmbiguousDuplicateGroup[],
+  selectedDuplicateIds: new Set<string>(),
+  seenGroupIds: new Set<string>()
 };
 
 let toastTimer: number | null = null;
@@ -231,13 +250,19 @@ function saveScanKeywords(): void {
   void AeroDB.set('kv', STORAGE_KEYS.KEYWORDS, state.scanKeywords);
 }
 
+function saveDismissedDuplicates(): void {
+  writeLocalJson(STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
+  void AeroDB.set('kv', STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
+}
+
 async function hydrateFromIndexedDB(): Promise<void> {
-  const [idbSeeded, idbFlights, idbAccounts, idbKeywords, idbClientId] = await Promise.all([
+  const [idbSeeded, idbFlights, idbAccounts, idbKeywords, idbClientId, idbDismissed] = await Promise.all([
     AeroDB.get<string>('kv', STORAGE_KEYS.SEEDED),
     AeroDB.get<unknown[]>('kv', STORAGE_KEYS.FLIGHTS),
     AeroDB.get<ConnectedAccount[]>('kv', STORAGE_KEYS.ACCOUNTS),
     AeroDB.get<ScanKeywords>('kv', STORAGE_KEYS.KEYWORDS),
-    AeroDB.get<string>('kv', STORAGE_KEYS.CLIENT_ID)
+    AeroDB.get<string>('kv', STORAGE_KEYS.CLIENT_ID),
+    AeroDB.get<string[]>('kv', STORAGE_KEYS.DISMISSED_DUPLICATES)
   ]);
 
   let changed = false;
@@ -280,6 +305,14 @@ async function hydrateFromIndexedDB(): Promise<void> {
     void AeroDB.set('kv', STORAGE_KEYS.KEYWORDS, state.scanKeywords);
   }
 
+  if (Array.isArray(idbDismissed) && idbDismissed.length > 0 && state.dismissedDuplicatePairs.length === 0) {
+    state.dismissedDuplicatePairs = idbDismissed;
+    writeLocalJson(STORAGE_KEYS.DISMISSED_DUPLICATES, idbDismissed);
+    changed = true;
+  } else if (state.dismissedDuplicatePairs.length > 0) {
+    void AeroDB.set('kv', STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
+  }
+
   if (idbClientId && !state.googleClientId) {
     state.googleClientId = idbClientId;
     const cidInput = document.getElementById('googleClientIdInput') as HTMLInputElement | null;
@@ -295,6 +328,7 @@ async function hydrateFromIndexedDB(): Promise<void> {
     renderConnectedAccounts();
     renderScanKeywords();
   }
+  scheduleBackgroundDuplicateCheck();
 }
 
 function renderStats(): void {
@@ -559,6 +593,45 @@ function renderFlightsList(): void {
     .join('');
 }
 
+function renderCountryOptions(): void {
+  const sel = document.getElementById('countrySelect') as HTMLSelectElement | null;
+  if (!sel) return;
+
+  const counts = new Map<string, { active: number; legacy: number }>();
+  for (const a of Object.values(AIRLINES)) {
+    if (a.isCatalogOnly || !a.country || a.country.length !== 2) continue;
+    const prev = counts.get(a.country) || { active: 0, legacy: 0 };
+    if (a.active) prev.active++;
+    else prev.legacy++;
+    counts.set(a.country, prev);
+  }
+
+  const countries = Array.from(counts.entries())
+    .filter(([, c]) => c.active > 0 || c.legacy > 0)
+    .sort((a, b) => {
+      if (a[0] === 'IN') return -1;
+      if (b[0] === 'IN') return 1;
+      return resolveCountryName(a[0]).localeCompare(resolveCountryName(b[0]));
+    });
+
+  if (!counts.has(state.selectedCountry)) {
+    state.selectedCountry = 'IN';
+  }
+
+  sel.innerHTML = countries
+    .map(([iso, c]) => {
+      const name = resolveCountryName(iso);
+      const label =
+        iso === 'IN'
+          ? `${name} (${iso}) — ${c.active} Active DGCA`
+          : `${name} (${iso}) — ${c.active} Airline${c.active === 1 ? '' : 's'}`;
+      return `<option value="${escapeHtml(iso)}" ${
+        iso === state.selectedCountry ? 'selected' : ''
+      }>${escapeHtml(label)}</option>`;
+    })
+    .join('');
+}
+
 function renderAirlinesChecklist(): void {
   const country = state.selectedCountry;
   const countryAirlinesActive = Object.values(AIRLINES).filter(
@@ -580,20 +653,13 @@ function renderAirlinesChecklist(): void {
   const totalActive = countryAirlinesActive.length;
   const pct = totalActive > 0 ? Math.round((flownActiveCount / totalActive) * 100) : 0;
 
-  const countryNames: Record<string, string> = {
-    IN: 'India',
-    TH: 'Thailand',
-    SG: 'Singapore',
-    AE: 'UAE',
-    GB: 'United Kingdom',
-    JP: 'Japan'
-  };
+  const countryLabel = resolveCountryName(country);
   const labelEl = document.getElementById('countryProgressLabel');
   const numEl = document.getElementById('countryProgressNumbers');
   const barEl = document.getElementById('countryProgressBar') as HTMLElement | null;
   const hintEl = document.getElementById('countryProgressHint');
 
-  if (labelEl) labelEl.textContent = `${countryNames[country] || country} Active Scheduled Airlines`;
+  if (labelEl) labelEl.textContent = `${countryLabel} Active Scheduled Airlines`;
   if (numEl) numEl.textContent = `${flownActiveCount} / ${totalActive} Flown (${pct}%)`;
   if (barEl) barEl.style.width = `${pct}%`;
 
@@ -606,9 +672,7 @@ function renderAirlinesChecklist(): void {
         ? `Yet to fly in India: ${yetNames.join(', ')}. (Legacy Vistara UK flights are preserved separately.)`
         : 'You have flown every active scheduled passenger airline in India!';
     } else {
-      hintEl.textContent = `Showing major active carriers based in ${
-        countryNames[country] || country
-      }. Log a flight to mark one flown.`;
+      hintEl.textContent = `Showing major, mainline, regional & LCC carriers based in ${countryLabel}. Log a flight to mark one flown.`;
     }
   }
 
@@ -627,9 +691,9 @@ function renderAirlinesChecklist(): void {
   if (!container) return;
 
   if (list.length === 0) {
-    container.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-xs text-slate-400 sm:col-span-2">No airlines in this filter category for ${
-      countryNames[country] || country
-    }.</div>`;
+    container.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-xs text-slate-400 sm:col-span-2">No airlines in this filter category for ${escapeHtml(
+      countryLabel
+    )}.</div>`;
     return;
   }
 
@@ -1165,13 +1229,151 @@ function closeSettingsModal(): void {
   modal?.classList.remove('flex');
 }
 
-function refreshAll(): void {
+function renderDuplicateReview(): void {
+  const section = document.getElementById('duplicateReviewSection');
+  const container = document.getElementById('duplicateGroupsContainer');
+  const summaryEl = document.getElementById('duplicateReviewSummary');
+  const removeBtn = document.getElementById('dupRemoveSelectedBtn') as HTMLButtonElement | null;
+  const removeLabel = document.getElementById('dupRemoveSelectedLabel');
+  const selectBtn = document.getElementById('dupSelectSuggestedBtn');
+  const navBadge = document.getElementById('flightsNavDupBadge');
+
+  const groups = state.ambiguousGroups;
+
+  if (navBadge) {
+    if (groups.length > 0) {
+      navBadge.textContent = String(groups.length);
+      navBadge.classList.remove('hidden');
+      navBadge.classList.add('flex');
+    } else {
+      navBadge.classList.add('hidden');
+      navBadge.classList.remove('flex');
+    }
+  }
+
+  if (!section || !container) return;
+
+  if (groups.length === 0) {
+    section.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+
+  section.classList.remove('hidden');
+
+  const totalSuggested = groups.reduce((acc, g) => acc + g.suggestedRemoveIds.length, 0);
+  const selectedCount = state.selectedDuplicateIds.size;
+
+  if (summaryEl) {
+    summaryEl.textContent = `${groups.length} conflict group${groups.length === 1 ? '' : 's'} · ${totalSuggested} suggested removal${totalSuggested === 1 ? '' : 's'} · Select rows or resolve per group`;
+  }
+  if (removeLabel) {
+    removeLabel.textContent = `Remove Selected (${selectedCount})`;
+  }
+  if (removeBtn) {
+    removeBtn.disabled = selectedCount === 0;
+  }
+  if (selectBtn) {
+    const allSuggestedSelected =
+      totalSuggested > 0 &&
+      groups.every((g) => g.suggestedRemoveIds.every((id) => state.selectedDuplicateIds.has(id)));
+    selectBtn.textContent = allSuggestedSelected ? 'Clear Selection' : 'Select Suggested';
+  }
+
+  container.innerHTML = renderDuplicateReviewHtml(groups, state.selectedDuplicateIds, AIRPORTS, AIRLINES);
+}
+
+function runDuplicateCheck(options: { announceClean?: boolean; silentAuto?: boolean } = {}): void {
+  const dedup = autoRemoveExactDuplicates(state.flights);
+  let autoRemoved = 0;
+  if (dedup.removedCount > 0) {
+    state.flights = dedup.flights;
+    autoRemoved = dedup.removedCount;
+    saveFlights();
+    renderStats();
+    mapController.drawCountries();
+    mapController.renderRoutes();
+    renderFlightsList();
+    renderAirlinesChecklist();
+  }
+
+  // Prune dismissed pairs for flights that no longer exist
+  const activeIds = new Set(state.flights.map((f) => f.id));
+  const prunedDismissed = state.dismissedDuplicatePairs.filter((pk) => {
+    const [a, b] = pk.split('::');
+    return Boolean(a && b && activeIds.has(a) && activeIds.has(b));
+  });
+  if (prunedDismissed.length !== state.dismissedDuplicatePairs.length) {
+    state.dismissedDuplicatePairs = prunedDismissed;
+    saveDismissedDuplicates();
+  }
+
+  const groups = findAmbiguousDuplicateGroups(state.flights, state.dismissedDuplicatePairs);
+  state.ambiguousGroups = groups;
+
+  // Keep valid manual selections and auto-select suggested removals for newly detected groups
+  const validGroupFlightIds = new Set(groups.flatMap((g) => g.flights.map((f) => f.id)));
+  for (const id of Array.from(state.selectedDuplicateIds)) {
+    if (!validGroupFlightIds.has(id)) {
+      state.selectedDuplicateIds.delete(id);
+    }
+  }
+  const currentGroupIds = new Set<string>();
+  for (const g of groups) {
+    currentGroupIds.add(g.groupId);
+    if (!state.seenGroupIds.has(g.groupId)) {
+      g.suggestedRemoveIds.forEach((id) => state.selectedDuplicateIds.add(id));
+    }
+  }
+  state.seenGroupIds = currentGroupIds;
+
+  renderDuplicateReview();
+
+  if (autoRemoved > 0 && !options.silentAuto) {
+    showToast(
+      `Auto-removed ${autoRemoved} exact duplicate flight${autoRemoved === 1 ? '' : 's'}${
+        groups.length > 0 ? ` · ${groups.length} conflict${groups.length === 1 ? '' : 's'} need review` : ''
+      }`
+    );
+  } else if (options.announceClean) {
+    if (groups.length > 0) {
+      showToast(
+        `Found ${groups.length} possible duplicate group${groups.length === 1 ? '' : 's'} to review`
+      );
+    } else {
+      showToast('No duplicate flights found');
+    }
+  }
+}
+
+let bgDupTimer: number | null = null;
+function scheduleBackgroundDuplicateCheck(delayMs = 120): void {
+  if (bgDupTimer) window.clearTimeout(bgDupTimer);
+  bgDupTimer = window.setTimeout(() => {
+    const run = () => runDuplicateCheck({ silentAuto: false });
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 1000 });
+    } else {
+      run();
+    }
+  }, delayMs);
+}
+
+function refreshAll(options: { skipDupCheck?: boolean } = {}): void {
+  if (!options.skipDupCheck) {
+    const dedup = autoRemoveExactDuplicates(state.flights);
+    if (dedup.removedCount > 0) {
+      state.flights = dedup.flights;
+      showToast(`Auto-removed ${dedup.removedCount} exact duplicate flight${dedup.removedCount === 1 ? '' : 's'}`);
+    }
+  }
   saveFlights();
   renderStats();
   mapController.drawCountries();
   mapController.renderRoutes();
   renderFlightsList();
   renderAirlinesChecklist();
+  runDuplicateCheck({ silentAuto: true });
 }
 
 function fallbackCopy(text: string): void {
@@ -1206,10 +1408,11 @@ function setupAutocompletes(): void {
   const fromEl = document.getElementById('inputFrom') as HTMLInputElement | null;
   const toEl = document.getElementById('inputTo') as HTMLInputElement | null;
   const airlineEl = document.getElementById('inputAirline') as HTMLInputElement | null;
+  const opEl = document.getElementById('inputOperatingAirline') as HTMLInputElement | null;
   const aircraftEl = document.getElementById('inputAircraft') as HTMLInputElement | null;
 
   const airportOptions = (q: string) =>
-    searchAirports(q, AIRPORTS, 14).map((a) => ({
+    searchAirports(q, AIRPORTS, 20).map((a) => ({
       value: formatAirportOption(a),
       label: `${a.code} — ${a.city || a.name}`,
       sublabel: a.countryName || a.country
@@ -1218,27 +1421,38 @@ function setupAutocompletes(): void {
   if (fromEl) attachAutocomplete(fromEl, airportOptions);
   if (toEl) attachAutocomplete(toEl, airportOptions);
 
+  const airlineOptions = (q: string) =>
+    searchAirlines(q, AIRLINES, 20).map((a) => ({
+      value: formatAirlineOption(a),
+      label: `${a.code} — ${a.name}`,
+      sublabel: a.active ? `${resolveCountryName(a.country)} · ${a.type}` : 'Legacy'
+    }));
+
   if (airlineEl) {
-    attachAutocomplete(
-      airlineEl,
-      (q) =>
-        searchAirlines(q, AIRLINES, 14).map((a) => ({
-          value: formatAirlineOption(a),
-          label: `${a.code} — ${a.name}`,
-          sublabel: a.active ? a.country : 'Legacy'
-        })),
-      (opt) => {
-        const editId = (document.getElementById('editFlightId') as HTMLInputElement | null)?.value;
-        const fnInput = document.getElementById('inputFlightNo') as HTMLInputElement | null;
-        const code = extractIataFromInput(opt.value, 2);
-        if (!editId && fnInput && code) fnInput.value = `${code} `;
+    attachAutocomplete(airlineEl, airlineOptions, (opt) => {
+      const editId = (document.getElementById('editFlightId') as HTMLInputElement | null)?.value;
+      const fnInput = document.getElementById('inputFlightNo') as HTMLInputElement | null;
+      const code = extractIataFromInput(opt.value, 2);
+      const curFn = fnInput?.value.trim().toUpperCase() || '';
+      if (!editId && fnInput && code && (!curFn || /^[A-Z0-9]{2}$/.test(curFn))) {
+        fnInput.value = `${code} `;
       }
+    });
+  }
+
+  if (opEl) {
+    attachAutocomplete(opEl, (q) =>
+      searchAirlines(q, AIRLINES, 16).map((a) => ({
+        value: a.code,
+        label: `${a.code} — ${a.name}`,
+        sublabel: resolveCountryName(a.country)
+      }))
     );
   }
 
   if (aircraftEl) {
     attachAutocomplete(aircraftEl, (q) =>
-      searchPlanes(q, PLANES, 14).map((p) => ({
+      searchPlanes(q, PLANES, 16).map((p) => ({
         value: p,
         label: p
       }))
@@ -1346,6 +1560,107 @@ function bindEvents(): void {
     const lbl = document.getElementById('sortFlightsLabel');
     if (lbl) lbl.textContent = state.logSortDesc ? 'Newest' : 'Oldest';
     renderFlightsList();
+  });
+
+  document.getElementById('runDuplicateCheckBtn')?.addEventListener('click', () => {
+    runDuplicateCheck({ announceClean: true });
+  });
+
+  document.getElementById('dupSelectSuggestedBtn')?.addEventListener('click', () => {
+    const allSuggested = state.ambiguousGroups.flatMap((g) => g.suggestedRemoveIds);
+    const allSelected =
+      allSuggested.length > 0 && allSuggested.every((id) => state.selectedDuplicateIds.has(id));
+    if (allSelected) {
+      state.selectedDuplicateIds.clear();
+    } else {
+      allSuggested.forEach((id) => state.selectedDuplicateIds.add(id));
+    }
+    renderDuplicateReview();
+  });
+
+  document.getElementById('dupRemoveSelectedBtn')?.addEventListener('click', () => {
+    const toRemove = new Set(state.selectedDuplicateIds);
+    if (toRemove.size === 0) return;
+    const before = state.flights.length;
+    state.flights = state.flights.filter((f) => !toRemove.has(f.id));
+    state.selectedDuplicateIds.clear();
+    const removed = before - state.flights.length;
+    refreshAll({ skipDupCheck: true });
+    showToast(`Removed ${removed} duplicate flight${removed === 1 ? '' : 's'}`);
+  });
+
+  document.getElementById('dupKeepAllRecommendedBtn')?.addEventListener('click', () => {
+    const toRemove = new Set(state.ambiguousGroups.flatMap((g) => g.suggestedRemoveIds));
+    if (toRemove.size === 0) return;
+    const before = state.flights.length;
+    state.flights = state.flights.filter((f) => !toRemove.has(f.id));
+    state.selectedDuplicateIds.clear();
+    const removed = before - state.flights.length;
+    refreshAll({ skipDupCheck: true });
+    showToast(`Kept recommended flights and removed ${removed} duplicate${removed === 1 ? '' : 's'}`);
+  });
+
+  document.getElementById('dupDismissAllBtn')?.addEventListener('click', () => {
+    const allKeys = state.ambiguousGroups.flatMap((g) => g.pairKeys);
+    if (allKeys.length === 0) return;
+    const set = new Set(state.dismissedDuplicatePairs);
+    allKeys.forEach((k) => set.add(k));
+    state.dismissedDuplicatePairs = Array.from(set);
+    state.selectedDuplicateIds.clear();
+    saveDismissedDuplicates();
+    runDuplicateCheck({ silentAuto: true });
+    showToast('Marked all flagged groups as distinct flights');
+  });
+
+  document.getElementById('duplicateGroupsContainer')?.addEventListener('change', (e) => {
+    const cb = (e.target as HTMLElement).closest('.dup-flight-check') as HTMLInputElement | null;
+    if (!cb) return;
+    const id = cb.getAttribute('data-dup-flight-id');
+    if (!id) return;
+    if (cb.checked) state.selectedDuplicateIds.add(id);
+    else state.selectedDuplicateIds.delete(id);
+    renderDuplicateReview();
+  });
+
+  document.getElementById('duplicateGroupsContainer')?.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const remOne = target.closest('[data-dup-remove-one]');
+    if (remOne) {
+      const id = remOne.getAttribute('data-dup-remove-one');
+      if (!id) return;
+      state.flights = state.flights.filter((f) => f.id !== id);
+      state.selectedDuplicateIds.delete(id);
+      refreshAll({ skipDupCheck: true });
+      showToast('Removed duplicate flight');
+      return;
+    }
+
+    const keepBest = target.closest('[data-dup-keep-best]');
+    if (keepBest) {
+      const gid = keepBest.getAttribute('data-dup-keep-best');
+      const group = state.ambiguousGroups.find((g) => g.groupId === gid);
+      if (!group) return;
+      const toRemove = new Set(group.suggestedRemoveIds);
+      state.flights = state.flights.filter((f) => !toRemove.has(f.id));
+      toRemove.forEach((id) => state.selectedDuplicateIds.delete(id));
+      refreshAll({ skipDupCheck: true });
+      showToast(`Kept best entry and removed ${toRemove.size} duplicate${toRemove.size === 1 ? '' : 's'}`);
+      return;
+    }
+
+    const dismiss = target.closest('[data-dup-dismiss]');
+    if (dismiss) {
+      const gid = dismiss.getAttribute('data-dup-dismiss');
+      const group = state.ambiguousGroups.find((g) => g.groupId === gid);
+      if (!group) return;
+      const set = new Set(state.dismissedDuplicatePairs);
+      group.pairKeys.forEach((k) => set.add(k));
+      state.dismissedDuplicatePairs = Array.from(set);
+      group.flights.forEach((f) => state.selectedDuplicateIds.delete(f.id));
+      saveDismissedDuplicates();
+      runDuplicateCheck({ silentAuto: true });
+      showToast('Kept all flights in group');
+    }
   });
 
   document.getElementById('flightsListContainer')?.addEventListener('click', (e) => {
@@ -1597,25 +1912,40 @@ function bindEvents(): void {
     const fnInput = document.getElementById('inputFlightNo') as HTMLInputElement | null;
     const editId = (document.getElementById('editFlightId') as HTMLInputElement | null)?.value;
     const code = extractIataFromInput((e.target as HTMLInputElement).value, 2);
-    if (!editId && fnInput && code && fnInput.value.trim().length <= 3) {
+    const curFn = fnInput?.value.trim().toUpperCase() || '';
+    if (
+      !editId &&
+      fnInput &&
+      code &&
+      AIRLINES[code] &&
+      (!curFn || /^[A-Z0-9]{2}$/.test(curFn))
+    ) {
       fnInput.value = `${code} `;
     }
   });
 
   document.getElementById('flightForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const from = extractIataFromInput(
-      (document.getElementById('inputFrom') as HTMLInputElement).value,
-      3
-    );
-    const to = extractIataFromInput(
-      (document.getElementById('inputTo') as HTMLInputElement).value,
-      3
-    );
-    const airlineCode = extractIataFromInput(
-      (document.getElementById('inputAirline') as HTMLInputElement).value,
-      2
-    );
+    const rawFrom = (document.getElementById('inputFrom') as HTMLInputElement).value;
+    const rawTo = (document.getElementById('inputTo') as HTMLInputElement).value;
+    const rawAirline = (document.getElementById('inputAirline') as HTMLInputElement).value;
+
+    let from = extractIataFromInput(rawFrom, 3);
+    if (!AIRPORTS[from] && rawFrom.trim()) {
+      const bestFrom = searchAirports(rawFrom, AIRPORTS, 1)[0];
+      if (bestFrom) from = bestFrom.code;
+    }
+    let to = extractIataFromInput(rawTo, 3);
+    if (!AIRPORTS[to] && rawTo.trim()) {
+      const bestTo = searchAirports(rawTo, AIRPORTS, 1)[0];
+      if (bestTo) to = bestTo.code;
+    }
+    let airlineCode = extractIataFromInput(rawAirline, 2);
+    if (!AIRLINES[airlineCode] && rawAirline.trim()) {
+      const bestAl = searchAirlines(rawAirline, AIRLINES, 1)[0];
+      if (bestAl) airlineCode = bestAl.code;
+    }
+
     if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) {
       showToast('Select valid 3-letter origin and destination airports from the list');
       return;
@@ -1635,14 +1965,18 @@ function bindEvents(): void {
     const resolvedStatus: FlightRecord['status'] =
       statusSel === 'auto' ? (dateVal > state.todayIso ? 'upcoming' : 'past') : (statusSel as FlightRecord['status']);
 
+    const rawOp = (document.getElementById('inputOperatingAirline') as HTMLInputElement).value;
+    const opCode = rawOp.trim() ? extractIataFromInput(rawOp, 2) : '';
+
     const record: FlightRecord = {
       id: editId || `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       from,
       to,
       airline: airlineCode,
-      flightNo: (document.getElementById('inputFlightNo') as HTMLInputElement).value
-        .trim()
-        .toUpperCase(),
+      flightNo: normalizeManualFlightNo(
+        (document.getElementById('inputFlightNo') as HTMLInputElement).value,
+        airlineCode
+      ),
       date: dateVal,
       status: resolvedStatus,
       depTime: (document.getElementById('inputDepTime') as HTMLInputElement).value,
@@ -1651,21 +1985,27 @@ function bindEvents(): void {
       seat: (document.getElementById('inputSeat') as HTMLInputElement).value.trim().toUpperCase(),
       cabin: (document.getElementById('inputCabin') as HTMLSelectElement).value,
       aircraft: (document.getElementById('inputAircraft') as HTMLInputElement).value.trim(),
-      operatingAirline: (document.getElementById('inputOperatingAirline') as HTMLInputElement).value
-        .trim()
-        .toUpperCase()
+      operatingAirline: /^[A-Z0-9]{2}$/.test(opCode) ? opCode : ''
     };
 
+    const prevCount = state.flights.length;
     if (editId) {
       const idx = state.flights.findIndex((x) => x.id === editId);
       if (idx >= 0) state.flights[idx] = record;
-      showToast('Flight updated');
     } else {
       state.flights.push(record);
-      showToast(`Logged ${record.flightNo} (${record.from} → ${record.to})`);
     }
     closeFlightModal();
     refreshAll();
+    const afterCount = state.flights.length;
+
+    if (!editId && afterCount === prevCount) {
+      showToast(`Exact duplicate ${record.flightNo} merged automatically`);
+    } else if (state.ambiguousGroups.some((g) => g.flights.some((f) => f.id === record.id))) {
+      showToast(`Logged ${record.flightNo} — possible duplicate flagged in Flights`);
+    } else {
+      showToast(editId ? 'Flight updated' : `Logged ${record.flightNo} (${record.from} → ${record.to})`);
+    }
   });
 
   // Settings / Backup Modal
@@ -1738,6 +2078,7 @@ function bindEvents(): void {
 window.addEventListener('DOMContentLoaded', () => {
   createIcons({ icons: APP_ICONS });
   updateCatalogStatusBanner();
+  renderCountryOptions();
   setupAutocompletes();
   bindEvents();
   initPwaControls(showToast);
@@ -1747,6 +2088,16 @@ window.addEventListener('DOMContentLoaded', () => {
   renderConnectedAccounts();
   renderScanKeywords();
   mapController.init();
+
+  scheduleBackgroundDuplicateCheck(50);
+  window.setInterval(() => {
+    runDuplicateCheck({ silentAuto: false });
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      scheduleBackgroundDuplicateCheck(100);
+    }
+  });
 
   void hydrateFromIndexedDB();
   void syncGlobalCatalogs(AIRPORTS, AIRLINES, PLANES, () => {

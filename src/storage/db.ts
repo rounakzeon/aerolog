@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   CLIENT_ID: 'aerolog_s24_google_client_id',
   KEYWORDS: 'aerolog_s24_scan_keywords_v1',
   SEEDED: 'aerolog_s24_seeded_v1',
+  DISMISSED_DUPLICATES: 'aerolog_s24_dismissed_dups_v1',
   OURAIRPORTS_CACHE: 'ourairports_v2',
   OPENFLIGHTS_CATALOG_CACHE: 'openflights_catalog_v1'
 } as const;

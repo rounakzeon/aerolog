@@ -19,7 +19,11 @@ const AIRPORT_STOPWORDS = new Set([
   'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC', 'MON', 'TUE', 'WED',
   'THU', 'FRI', 'SAT', 'SUN', 'GMT', 'IST', 'UTC', 'EST', 'PST', 'CRS',
   'ETA', 'ETD', 'STD', 'STA', 'VIP', 'BAG', 'MAX', 'MIN', 'ANY', 'VIA',
-  'PAY', 'APP', 'WEB', 'OTP', 'SMS', 'AGE', 'SEX', 'NON', 'ADD', 'END'
+  'PAY', 'APP', 'WEB', 'OTP', 'SMS', 'AGE', 'SEX', 'NON', 'ADD', 'END',
+  'FAQ', 'FYI', 'PIN', 'CVV', 'DOB', 'GST', 'INR', 'USD', 'EUR', 'GBP',
+  'AED', 'SGD', 'THB', 'JPY', 'KGS', 'LBS', 'HRS', 'QTY', 'AMT', 'DUE',
+  'BKG', 'TKT', 'FLT', 'DEP', 'ARR', 'TER', 'GAT', 'CEO', 'CFO', 'CTO',
+  'API', 'SDK', 'PWA', 'SVG', 'PNG', 'JPG', 'TXT', 'EML', 'CSV'
 ]);
 
 function parseMonth(mStr: string): string | null {

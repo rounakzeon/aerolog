@@ -65,6 +65,26 @@ export function extractIataFromInput(rawVal: string, len: 2 | 3): string {
   return m ? m[1] : s.slice(0, len);
 }
 
+export function normalizeManualFlightNo(rawFlightNo: string, airlineCode = ''): string {
+  const code = String(airlineCode || '').trim().toUpperCase();
+  let s = String(rawFlightNo || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!s) return code ? `${code} FLIGHT` : 'FLIGHT';
+
+  // Collapse repeated airline prefix e.g. "FR FR 1234" or "FR FR1234" -> "FR 1234"
+  const dupPrefix = s.match(/^([A-Z0-9]{2})\s+\1\s*([A-Z0-9-]+)$/);
+  if (dupPrefix) {
+    s = `${dupPrefix[1]} ${dupPrefix[2]}`;
+  } else if (/^\d{1,5}[A-Z]?$/.test(s) && /^[A-Z0-9]{2}$/.test(code)) {
+    s = `${code} ${s}`;
+  } else {
+    const compact = s.match(/^([A-Z0-9]{2})(\d{1,5}[A-Z]?)$/);
+    if (compact) {
+      s = `${compact[1]} ${compact[2]}`;
+    }
+  }
+  return s.slice(0, 16);
+}
+
 export function hashColorForCode(code: string): string {
   const palette = ['#1d4ed8', '#0369a1', '#0f766e', '#4338ca', '#6d28d9', '#be123c', '#b45309', '#15803d', '#334155'];
   let h = 0;
@@ -191,7 +211,7 @@ export function validateFlightRecord(raw: unknown): FlightRecord | null {
     id: String(obj.id || `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
     date,
     airline,
-    flightNo: String(obj.flightNo || `${airline} FLIGHT`).trim().toUpperCase().slice(0, 16),
+    flightNo: normalizeManualFlightNo(String(obj.flightNo || ''), airline),
     from,
     to,
     depTime,

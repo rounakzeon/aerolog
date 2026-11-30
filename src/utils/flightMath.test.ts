@@ -7,6 +7,7 @@ import {
   extractIataFromInput,
   haversineKm,
   isFlightUpcoming,
+  normalizeManualFlightNo,
   parseCsvRow,
   validateFlightRecord
 } from './flightMath';
@@ -157,6 +158,10 @@ test('extractIataFromInput and validateFlightRecord sanitize formatted combobox 
   if (!valid) throw new Error('Expected valid flight');
   assert.equal(valid.from, 'BLR');
   assert.equal(valid.airline, 'SQ');
+
+  assert.equal(normalizeManualFlightNo('FR FR 1234', 'FR'), 'FR 1234');
+  assert.equal(normalizeManualFlightNo('1234', 'FR'), 'FR 1234');
+  assert.equal(normalizeManualFlightNo('6E975', '6E'), '6E 975');
 
   assert.equal(validateFlightRecord({ from: 'BLR', to: 'BLR', airline: 'AI', date: '2026-12-18' }), null);
   assert.equal(validateFlightRecord({ from: 'BLR', to: 'DEL', airline: 'INVALID', date: '2026-12-18' }), null);

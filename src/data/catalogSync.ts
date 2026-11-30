@@ -188,12 +188,28 @@ export async function syncGlobalCatalogs(
   }
 }
 
+const CITY_SEARCH_ALIASES: Record<string, string> = {
+  bangalore: 'bengaluru',
+  bombay: 'mumbai',
+  calcutta: 'kolkata',
+  madras: 'chennai',
+  trivandrum: 'thiruvananthapuram',
+  cochin: 'kochi',
+  calicut: 'kozhikode',
+  mangalore: 'mangaluru',
+  baroda: 'vadodara',
+  benares: 'varanasi',
+  allahabad: 'prayagraj',
+  saigon: 'ho chi minh city'
+};
+
 export function searchAirports(
   query: string,
   airports: Record<string, Airport>,
-  limit = 14
+  limit = 20
 ): Airport[] {
-  const q = query.trim().toLowerCase();
+  const rawQ = query.trim().toLowerCase();
+  const q = CITY_SEARCH_ALIASES[rawQ] || rawQ;
   const list = Object.values(airports);
   if (!q) {
     return list
@@ -206,12 +222,13 @@ export function searchAirports(
     const cityL = ap.city.toLowerCase();
     const nameL = ap.name.toLowerCase();
     const countryL = ap.countryName.toLowerCase();
+    const isoL = ap.country.toLowerCase();
     let score = 0;
     if (codeL === q) score = 100;
     else if (codeL.startsWith(q)) score = 80;
     else if (cityL.startsWith(q)) score = 60;
     else if (cityL.includes(q)) score = 40;
-    else if (nameL.includes(q) || countryL.includes(q)) score = 20;
+    else if (nameL.includes(q) || countryL.includes(q) || isoL === q) score = 20;
     if (score > 0) {
       if (ap.country === 'IN') score += 5;
       scored.push({ score, item: ap });
@@ -224,13 +241,17 @@ export function searchAirports(
 export function searchAirlines(
   query: string,
   airlines: Record<string, Airline>,
-  limit = 14
+  limit = 20
 ): Airline[] {
   const q = query.trim().toLowerCase();
   const list = Object.values(airlines);
   if (!q) {
     return list
-      .sort((a, b) => (a.country === 'IN' && a.active ? -1 : 1) - (b.country === 'IN' && b.active ? -1 : 1) || a.name.localeCompare(b.name))
+      .sort((a, b) => {
+        const aPri = a.country === 'IN' && a.active && !a.isCatalogOnly ? 0 : !a.isCatalogOnly && a.active ? 1 : 2;
+        const bPri = b.country === 'IN' && b.active && !b.isCatalogOnly ? 0 : !b.isCatalogOnly && b.active ? 1 : 2;
+        return aPri - bPri || a.name.localeCompare(b.name);
+      })
       .slice(0, limit);
   }
   const scored: Array<{ score: number; item: Airline }> = [];
@@ -238,12 +259,19 @@ export function searchAirlines(
     const codeL = al.code.toLowerCase();
     const nameL = al.name.toLowerCase();
     const icaoL = al.icao.toLowerCase();
+    const countryIsoL = al.country.toLowerCase();
+    const countryNameL = resolveCountryName(al.country).toLowerCase();
+    const typeL = al.type.toLowerCase();
+    const hubsL = (al.hubs || '').toLowerCase();
     let score = 0;
     if (codeL === q) score = 100;
     else if (codeL.startsWith(q)) score = 80;
-    else if (nameL.startsWith(q)) score = 65;
-    else if (nameL.includes(q) || icaoL.startsWith(q)) score = 35;
+    else if (nameL.startsWith(q)) score = 68;
+    else if (icaoL === q) score = 62;
+    else if (nameL.includes(q) || icaoL.startsWith(q)) score = 45;
+    else if (countryNameL.includes(q) || countryIsoL === q || typeL.includes(q) || hubsL.includes(q)) score = 25;
     if (score > 0) {
+      if (!al.isCatalogOnly) score += 6;
       if (al.country === 'IN' && al.active) score += 8;
       scored.push({ score, item: al });
     }
