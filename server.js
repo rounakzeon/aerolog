@@ -5,10 +5,11 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
-app.use(express.static(__dirname));
+const distDir = path.join(__dirname, 'dist');
+app.use(express.static(distDir));
 
 app.use((req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(distDir, 'index.html'));
 });
 
 app.listen(PORT, HOST, () => {

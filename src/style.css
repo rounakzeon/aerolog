@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+:root {
+  --bg-oled: #060913;
+  --surface-1: #0d1323;
+  --surface-2: #141c31;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --accent-past: #38bdf8;
+  --accent-upcoming: #f59e0b;
+  --accent-done: #10b981;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-oled);
+  color: #f1f5f9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: hidden;
+  min-height: 100dvh;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.glass-card {
+  background: linear-gradient(180deg, rgba(17, 25, 45, 0.92) 0%, rgba(11, 17, 32, 0.96) 100%);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(12px);
+}
+
+.map-container {
+  background: radial-gradient(circle at 50% 42%, #0e1a36 0%, #060913 78%);
+  touch-action: none;
+  position: relative;
+  overflow: hidden;
+}
+
+.country-land {
+  fill: #17233c;
+  stroke: #263656;
+  stroke-width: 0.55px;
+  transition: fill 0.2s ease;
+}
+
+.country-land.visited-country {
+  fill: #1e355c;
+  stroke: #38bdf8;
+  stroke-opacity: 0.45;
+}
+
+.graticule {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.08);
+  stroke-width: 0.5px;
+}
+
+.route-arc {
+  fill: none;
+  stroke-linecap: round;
+  cursor: pointer;
+  transition: stroke-opacity 0.2s ease, stroke-width 0.2s ease;
+}
+
+.route-arc.upcoming-arc {
+  stroke-dasharray: 5 4;
+}
+
+.route-arc-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  cursor: pointer;
+}
+
+.airline-map-badge {
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.airport-pin {
+  cursor: pointer;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+.nav-btn.active {
+  color: #38bdf8;
+}
+
+.nav-btn.active .nav-pill {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.pulse-ring {
+  animation: pulseRing 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}

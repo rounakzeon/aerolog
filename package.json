@@ -5,12 +5,26 @@
   "description": "Personal flight map, airline tracker, and client-side email flight scanner",
   "main": "server.js",
   "scripts": {
-    "dev": "node server.js",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "start": "node server.js",
-    "build": "node --check server.js",
-    "lint": "node --check server.js"
+    "build": "tsc --noEmit && vite build",
+    "lint": "tsc --noEmit",
+    "test": "npx --yes tsx --test src/utils/flightMath.test.ts src/parsers/emailParser.test.ts"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/d3": "^7.4.3",
+    "@types/topojson-client": "^3.1.5",
+    "d3": "^7.9.2",
+    "express": "^4.21.2",
+    "lucide": "^1.84.0",
+    "pdfjs-dist": "^6.5.438",
+    "tailwindcss": "^4.3.5",
+    "topojson-client": "^3.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "world-atlas": "^2.0.2"
   }
 }
