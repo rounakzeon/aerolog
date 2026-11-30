@@ -1,0 +1,19 @@
+{
+  "name": "AeroLog — Personal Flight & Airline Tracker",
+  "short_name": "AeroLog",
+  "description": "Interactive world flight map, India airline checklist, and automatic Gmail flight scanner for Samsung Galaxy S24 Ultra.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#060913",
+  "theme_color": "#060913",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
