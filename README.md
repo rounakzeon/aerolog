@@ -1,7 +1,7 @@
 # AeroLog — GitHub Pages & Automatic Gmail Scan Setup
 
 ## 1. Deploy to GitHub Pages (2 minutes)
-1. Create a new GitHub repository (e.g. `aerolog-s24`).
+1. Create a new GitHub repository (e.g. `aerolog`).
 2. Upload all files from this folder (`index.html`, `manifest.json`, `icon.svg`, `sw.js`) to the repository root and commit.
 3. Go to **Settings → Pages → Build and deployment**, set **Source** to `Deploy from a branch`, select `main` / `/ (root)`, and click **Save**.
 4. Your live HTTPS URL will be `https://<your-github-username>.github.io/aerolog-s24/`.
