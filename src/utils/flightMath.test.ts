@@ -115,6 +115,36 @@ test('computeFlightStats excludes upcoming trips from flown distance and counts 
   assert.equal(stats.countriesCount, 1);
   assert.equal(stats.indiaFlownCount, 1); // I5 counts toward IX; UK preserved separately
   assert.equal(stats.indiaTotalCount, 9);
+  assert.equal(stats.worldAirlinesFlownCount, 1); // IX (from I5); UK is legacy/inactive, QP is upcoming
+  assert.equal(
+    stats.worldAirlinesTotalCount,
+    Object.values(CURATED_AIRLINES).filter((a) => a.active && !a.countsAs && !a.isCatalogOnly).length
+  );
+  assert.equal(stats.worldAirlinesLeft, stats.worldAirlinesTotalCount - 1);
+
+  const withGlobalStats = computeFlightStats(
+    [
+      ...flights,
+      {
+        id: 'past-sq',
+        date: '2025-05-01',
+        airline: 'SQ',
+        flightNo: 'SQ 503',
+        from: 'BLR',
+        to: 'SIN',
+        depTime: '23:05',
+        arrTime: '06:05',
+        pnr: 'SQ503A',
+        seat: '19A',
+        cabin: 'Economy',
+        status: 'past'
+      }
+    ],
+    CURATED_AIRPORTS,
+    withCatalog,
+    '2026-11-30'
+  );
+  assert.equal(withGlobalStats.worldAirlinesFlownCount, 2);
   assert.equal(stats.totalKm, haversineKm('BLR', 'DEL', CURATED_AIRPORTS) * 2);
 });
 

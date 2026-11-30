@@ -22,10 +22,14 @@ export async function extractTextFromPdfBytes(uint8Array: Uint8Array): Promise<s
     for (let p = 1; p <= maxPages; p++) {
       const page = await doc.getPage(p);
       const tc = await page.getTextContent();
-      const pageText = tc.items
-        .map((it) => ('str' in it ? it.str : ''))
-        .join(' ');
-      chunks.push(pageText);
+      let pageText = '';
+      for (const it of tc.items) {
+        if (!('str' in it)) continue;
+        const item = it as { str: string; hasEOL?: boolean };
+        pageText += item.str;
+        pageText += item.hasEOL ? '\n' : ' ';
+      }
+      chunks.push(pageText.replace(/[ \t]+\n/g, '\n').trim());
     }
     return chunks.join('\n');
   } catch {

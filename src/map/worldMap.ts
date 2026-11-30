@@ -478,8 +478,8 @@ export class WorldMapController {
     earthLaps: string;
     airportsCount: number;
     countriesCount: number;
-    indiaFlownCount: number;
-    indiaTotalCount: number;
+    worldAirlinesFlownCount: number;
+    worldAirlinesTotalCount: number;
   }): Promise<void> {
     try {
       this.onToast('Rendering AeroLog Share Card...');
@@ -542,12 +542,14 @@ export class WorldMapController {
       ctx.strokeRect(48, mapY, W - 96, mapH);
       ctx.drawImage(img, 56, mapY + 12, W - 112, mapH - 24);
 
-      const pct = Math.round((statsSummary.indiaFlownCount / Math.max(1, statsSummary.indiaTotalCount)) * 100);
+      const pct = Math.round(
+        (statsSummary.worldAirlinesFlownCount / Math.max(1, statsSummary.worldAirlinesTotalCount)) * 100
+      );
       const cards: [string, string, string][] = [
         ['FLIGHTS LOGGED', String(statsSummary.total), `${statsSummary.upcomingCount} upcoming`],
         ['DISTANCE FLOWN', `${statsSummary.totalKm.toLocaleString()} km`, `${statsSummary.earthLaps}x Earth`],
         ['AIRPORTS / COUNTRIES', String(statsSummary.airportsCount), `${statsSummary.countriesCount} countries`],
-        ['INDIA AIRLINES', `${statsSummary.indiaFlownCount} / ${statsSummary.indiaTotalCount}`, `${pct}% complete`]
+        ['WORLD AIRLINES', `${statsSummary.worldAirlinesFlownCount} / ${statsSummary.worldAirlinesTotalCount}`, `${pct}% complete`]
       ];
 
       cards.forEach((st, i) => {

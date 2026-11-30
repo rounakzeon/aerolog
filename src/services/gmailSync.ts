@@ -1,7 +1,14 @@
-import type { Airline, Airport, FlightRecord, ScanKeywords, ScannedCandidate } from '../types';
+import type {
+  Airline,
+  Airport,
+  FlightRecord,
+  PassengerFilterConfig,
+  ScanKeywords,
+  ScannedCandidate
+} from '../types';
 import { AeroDB } from '../storage/db';
 import { buildGmailFlightQuery, getTodayIso, validateFlightRecord } from '../utils/flightMath';
-import { parseEmailText } from '../parsers/emailParser';
+import { parseEmailText, safeHtmlToPlainText } from '../parsers/emailParser';
 import { extractTextFromPdfBytes } from '../parsers/pdfParser';
 
 interface GmailMessagePart {
@@ -73,11 +80,14 @@ export function extractGmailPayloadText(payload?: GmailMessagePart): string {
   };
   walk(payload);
 
-  // Prefer JSON-LD from HTML if present, otherwise clean text/plain over noisy HTML
+  const plainText = plainChunks.join('\n').trim();
   const jsonLdHtml = htmlChunks.find((h) => h.includes('ld+json'));
-  if (jsonLdHtml) return subject + jsonLdHtml;
-  if (plainChunks.length > 0) return subject + plainChunks.join('\n');
-  return subject + htmlChunks.join('\n');
+  if (jsonLdHtml) {
+    return [subject, jsonLdHtml, plainText].filter(Boolean).join('\n');
+  }
+
+  const htmlText = htmlChunks.length > 0 ? safeHtmlToPlainText(htmlChunks.join('\n')) : '';
+  return [subject, plainText, htmlText].filter(Boolean).join('\n');
 }
 
 export function collectPdfAttachments(
@@ -105,10 +115,35 @@ export interface GmailScanParams {
   scanPdfs: boolean;
   incremental: boolean;
   keywords: ScanKeywords;
+  passengerFilter?: PassengerFilterConfig;
   existingFlights: FlightRecord[];
   airports: Record<string, Airport>;
   airlines: Record<string, Airline>;
   onProgress: (visible: boolean, text: string, pct: number) => void;
+}
+
+function mergeScannedCandidates(existing: ScannedCandidate, incoming: ScannedCandidate): ScannedCandidate {
+  const mergedPassengers = Array.from(
+    new Set([...(existing.passengers || []), ...(incoming.passengers || [])])
+  );
+  return {
+    ...existing,
+    depTime: existing.depTime || incoming.depTime,
+    arrTime: existing.arrTime || incoming.arrTime,
+    seat: existing.seat || incoming.seat,
+    pnr: existing.pnr || incoming.pnr,
+    cabin: existing.cabin !== 'Economy' ? existing.cabin : incoming.cabin,
+    isCancelled: existing.isCancelled || incoming.isCancelled,
+    passengers: mergedPassengers,
+    passengerMatchStatus:
+      existing.passengerMatchStatus === 'matched' || incoming.passengerMatchStatus === 'matched'
+        ? 'matched'
+        : existing.passengerMatchStatus || incoming.passengerMatchStatus,
+    selected:
+      existing.passengerMatchStatus === 'matched' || incoming.passengerMatchStatus === 'matched'
+        ? !(existing.isCancelled || incoming.isCancelled) && !existing.isDuplicate
+        : existing.selected
+  };
 }
 
 export async function executeLiveGmailScan(
@@ -120,6 +155,7 @@ export async function executeLiveGmailScan(
     scanPdfs,
     incremental,
     keywords,
+    passengerFilter,
     existingFlights,
     airports,
     airlines,
@@ -142,8 +178,8 @@ export async function executeLiveGmailScan(
   onProgress(true, `Searching ${email} for flight e-tickets...`, 18);
   const msgs: Array<{ id: string }> = [];
   let pageToken = '';
-  while (msgs.length < 160) {
-    const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=60&q=${q}${
+  while (msgs.length < 250) {
+    const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=${q}${
       pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
     }`;
     const listRes = await fetchWithBackoff(url, { headers });
@@ -163,13 +199,14 @@ export async function executeLiveGmailScan(
   }
 
   const allCandidates: ScannedCandidate[] = [];
-  const seenKey = new Set<string>();
+  const seenMap = new Map<string, number>();
   let skippedCached = 0;
   const todayIso = getTodayIso();
+  const normPaxFilter = passengerFilter?.enabled ? passengerFilter.keyword.trim().toLowerCase() : '';
 
   for (let i = 0; i < msgs.length; i++) {
     const msgId = msgs[i].id;
-    const cacheKey = `${email.toLowerCase()}:${msgId}`;
+    const cacheKey = `v2:${email.toLowerCase()}:${normPaxFilter}:${msgId}`;
     const pct = 20 + Math.round(((i + 1) / msgs.length) * 78);
 
     if (incremental) {
@@ -222,13 +259,17 @@ export async function executeLiveGmailScan(
       existingFlights,
       airports,
       airlines,
-      todayIso
+      todayIso,
+      passengerFilter
     );
     extracted.forEach((c) => {
       const k = `${c.flightNo.replace(/\s+/g, '')}|${c.date}|${c.from}|${c.to}`;
-      if (!seenKey.has(k)) {
-        seenKey.add(k);
+      const existingIdx = seenMap.get(k);
+      if (existingIdx === undefined) {
+        seenMap.set(k, allCandidates.length);
         allCandidates.push(c);
+      } else {
+        allCandidates[existingIdx] = mergeScannedCandidates(allCandidates[existingIdx], c);
       }
     });
     await AeroDB.set('scannedMsgs', cacheKey, { ts: Date.now(), found: extracted.length });

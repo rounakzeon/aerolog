@@ -150,6 +150,24 @@ export function getFlownActiveAirlinesForCountry(
   return flownSet;
 }
 
+export function getFlownActiveAirlinesForWorld(
+  flights: FlightRecord[],
+  airlines: Record<string, Airline>,
+  todayIso = getTodayIso()
+): Set<string> {
+  const flownSet = new Set<string>();
+  flights.forEach((f) => {
+    if (isFlightUpcoming(f, todayIso)) return;
+    const meta = getAirlineMeta(f.airline, airlines);
+    const effectiveCode = meta.countsAs || f.airline;
+    const effMeta = getAirlineMeta(effectiveCode, airlines);
+    if (airlines[effectiveCode] && effMeta.active && !effMeta.isCatalogOnly) {
+      flownSet.add(effectiveCode);
+    }
+  });
+  return flownSet;
+}
+
 export function computeFlightStats(
   flights: FlightRecord[],
   airports: Record<string, Airport>,
@@ -177,6 +195,10 @@ export function computeFlightStats(
   const indiaFlown = getFlownActiveAirlinesForCountry('IN', flights, airlines, todayIso);
   const indiaLeft = Math.max(0, indiaActive.length - indiaFlown.size);
 
+  const worldActive = Object.values(airlines).filter((a) => a.active && !a.isCatalogOnly);
+  const worldFlown = getFlownActiveAirlinesForWorld(flights, airlines, todayIso);
+  const worldAirlinesLeft = Math.max(0, worldActive.length - worldFlown.size);
+
   return {
     total,
     upcomingCount,
@@ -186,7 +208,10 @@ export function computeFlightStats(
     countriesCount: countrySet.size,
     indiaFlownCount: indiaFlown.size,
     indiaTotalCount: indiaActive.length,
-    indiaLeft
+    indiaLeft,
+    worldAirlinesFlownCount: worldFlown.size,
+    worldAirlinesTotalCount: worldActive.length,
+    worldAirlinesLeft
   };
 }
 
@@ -206,6 +231,11 @@ export function validateFlightRecord(raw: unknown): FlightRecord | null {
   const statusRaw = String(obj.status || 'auto');
   const status: FlightRecord['status'] =
     statusRaw === 'past' || statusRaw === 'upcoming' ? statusRaw : 'auto';
+  const sourceRaw = String(obj.source || '');
+  const source: FlightRecord['source'] =
+    sourceRaw === 'baseline' || sourceRaw === 'manual' || sourceRaw === 'scan'
+      ? sourceRaw
+      : undefined;
 
   return {
     id: String(obj.id || `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
@@ -221,7 +251,8 @@ export function validateFlightRecord(raw: unknown): FlightRecord | null {
     cabin: String(obj.cabin || 'Economy').trim().slice(0, 24),
     aircraft: String(obj.aircraft || '').trim().slice(0, 40),
     operatingAirline: String(obj.operatingAirline || '').trim().toUpperCase().slice(0, 4),
-    status
+    status,
+    ...(source ? { source } : {})
   };
 }
 

@@ -45,8 +45,10 @@ import type {
   Airport,
   AmbiguousDuplicateGroup,
   ConnectedAccount,
+  ContinentCode,
   CorridorGroup,
   FlightRecord,
+  PassengerFilterConfig,
   ScanKeywords,
   ScannedCandidate
 } from './types';
@@ -86,6 +88,13 @@ import {
   autoRemoveExactDuplicates,
   findAmbiguousDuplicateGroups
 } from './utils/duplicateChecker';
+import {
+  CONTINENT_OPTIONS,
+  applyPassengerFilterToCandidates,
+  getContinentForCountry,
+  getContinentLabel,
+  removeHallucinatedFlights
+} from './utils/flightValidation';
 import { parseEmailText } from './parsers/emailParser';
 import { extractTextFromPdfBytes } from './parsers/pdfParser';
 import { WorldMapController, renderRouteListHtml } from './map/worldMap';
@@ -185,6 +194,16 @@ function loadInitialKeywordsSync(): ScanKeywords {
   };
 }
 
+const BASELINE_FLIGHT_IDS = new Set(BASELINE_FLIGHTS.map((f) => f.id));
+
+function loadInitialPassengerFilterSync(): PassengerFilterConfig {
+  const local = readLocalJson<PassengerFilterConfig>(STORAGE_KEYS.PASSENGER_FILTER);
+  if (local && typeof local.enabled === 'boolean' && typeof local.keyword === 'string') {
+    return { enabled: local.enabled, keyword: local.keyword };
+  }
+  return { enabled: false, keyword: '' };
+}
+
 function loadInitialDismissedPairsSync(): string[] {
   const local = readLocalJson<string[]>(STORAGE_KEYS.DISMISSED_DUPLICATES);
   return Array.isArray(local) ? local.filter((x): x is string => typeof x === 'string') : [];
@@ -207,6 +226,7 @@ const state = {
   connectedAccounts: loadInitialAccountsSync(),
   googleClientId: readLocalString(STORAGE_KEYS.CLIENT_ID),
   scanKeywords: loadInitialKeywordsSync(),
+  passengerFilter: loadInitialPassengerFilterSync(),
   dismissedDuplicatePairs: loadInitialDismissedPairsSync(),
   ambiguousGroups: [] as AmbiguousDuplicateGroup[],
   selectedDuplicateIds: new Set<string>(),
@@ -255,14 +275,29 @@ function saveDismissedDuplicates(): void {
   void AeroDB.set('kv', STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
 }
 
+function savePassengerFilter(): void {
+  writeLocalJson(STORAGE_KEYS.PASSENGER_FILTER, state.passengerFilter);
+  void AeroDB.set('kv', STORAGE_KEYS.PASSENGER_FILTER, state.passengerFilter);
+}
+
+function syncPassengerFilterInputs(): void {
+  const toggleEl = document.getElementById('passengerFilterToggle') as HTMLInputElement | null;
+  const inputEl = document.getElementById('passengerNameInput') as HTMLInputElement | null;
+  if (toggleEl) toggleEl.checked = state.passengerFilter.enabled;
+  if (inputEl && inputEl.value !== state.passengerFilter.keyword) {
+    inputEl.value = state.passengerFilter.keyword;
+  }
+}
+
 async function hydrateFromIndexedDB(): Promise<void> {
-  const [idbSeeded, idbFlights, idbAccounts, idbKeywords, idbClientId, idbDismissed] = await Promise.all([
+  const [idbSeeded, idbFlights, idbAccounts, idbKeywords, idbClientId, idbDismissed, idbPaxFilter] = await Promise.all([
     AeroDB.get<string>('kv', STORAGE_KEYS.SEEDED),
     AeroDB.get<unknown[]>('kv', STORAGE_KEYS.FLIGHTS),
     AeroDB.get<ConnectedAccount[]>('kv', STORAGE_KEYS.ACCOUNTS),
     AeroDB.get<ScanKeywords>('kv', STORAGE_KEYS.KEYWORDS),
     AeroDB.get<string>('kv', STORAGE_KEYS.CLIENT_ID),
-    AeroDB.get<string[]>('kv', STORAGE_KEYS.DISMISSED_DUPLICATES)
+    AeroDB.get<string[]>('kv', STORAGE_KEYS.DISMISSED_DUPLICATES),
+    AeroDB.get<PassengerFilterConfig>('kv', STORAGE_KEYS.PASSENGER_FILTER)
   ]);
 
   let changed = false;
@@ -319,6 +354,17 @@ async function hydrateFromIndexedDB(): Promise<void> {
     if (cidInput) cidInput.value = idbClientId;
   }
 
+  if (
+    idbPaxFilter &&
+    typeof idbPaxFilter.enabled === 'boolean' &&
+    typeof idbPaxFilter.keyword === 'string' &&
+    readLocalJson(STORAGE_KEYS.PASSENGER_FILTER) === null
+  ) {
+    state.passengerFilter = idbPaxFilter;
+    writeLocalJson(STORAGE_KEYS.PASSENGER_FILTER, idbPaxFilter);
+    syncPassengerFilterInputs();
+  }
+
   if (changed) {
     renderStats();
     mapController.drawCountries();
@@ -339,8 +385,8 @@ function renderStats(): void {
   const elLaps = document.getElementById('statEarthLaps');
   const elAirports = document.getElementById('statAirports');
   const elCountries = document.getElementById('statCountries');
-  const elIndia = document.getElementById('statIndiaAirlines');
-  const elIndiaLeft = document.getElementById('statIndiaLeft');
+  const elWorldAirlines = document.getElementById('statWorldAirlines');
+  const elWorldAirlinesLeft = document.getElementById('statWorldAirlinesLeft');
 
   if (elTotal) elTotal.textContent = String(stats.total);
   if (elUpcoming) {
@@ -352,9 +398,12 @@ function renderStats(): void {
   if (elCountries) {
     elCountries.textContent = stats.countriesCount === 1 ? '1 country' : `${stats.countriesCount} countries`;
   }
-  if (elIndia) elIndia.textContent = `${stats.indiaFlownCount}/${stats.indiaTotalCount}`;
-  if (elIndiaLeft) {
-    elIndiaLeft.textContent = stats.indiaLeft === 0 ? 'All flown!' : `${stats.indiaLeft} yet to fly`;
+  if (elWorldAirlines) {
+    elWorldAirlines.textContent = `${stats.worldAirlinesFlownCount}/${stats.worldAirlinesTotalCount}`;
+  }
+  if (elWorldAirlinesLeft) {
+    elWorldAirlinesLeft.textContent =
+      stats.worldAirlinesLeft === 0 ? 'All flown!' : `${stats.worldAirlinesLeft} yet to fly`;
   }
 }
 
@@ -598,12 +647,26 @@ function renderCountryOptions(): void {
   if (!sel) return;
 
   const counts = new Map<string, { active: number; legacy: number }>();
+  const continentCounts = new Map<ContinentCode, { active: number; legacy: number }>();
+  CONTINENT_OPTIONS.forEach((opt) => continentCounts.set(opt.code, { active: 0, legacy: 0 }));
+
   for (const a of Object.values(AIRLINES)) {
     if (a.isCatalogOnly || !a.country || a.country.length !== 2) continue;
     const prev = counts.get(a.country) || { active: 0, legacy: 0 };
     if (a.active) prev.active++;
     else prev.legacy++;
     counts.set(a.country, prev);
+
+    const allPrev = continentCounts.get('ALL')!;
+    if (a.active) allPrev.active++;
+    else allPrev.legacy++;
+
+    const cont = getContinentForCountry(a.country);
+    if (cont) {
+      const cPrev = continentCounts.get(cont)!;
+      if (a.active) cPrev.active++;
+      else cPrev.legacy++;
+    }
   }
 
   const countries = Array.from(counts.entries())
@@ -614,11 +677,20 @@ function renderCountryOptions(): void {
       return resolveCountryName(a[0]).localeCompare(resolveCountryName(b[0]));
     });
 
-  if (!counts.has(state.selectedCountry)) {
+  const validContinentValues = new Set(CONTINENT_OPTIONS.map((c) => `CONTINENT:${c.code}`));
+  if (!counts.has(state.selectedCountry) && !validContinentValues.has(state.selectedCountry)) {
     state.selectedCountry = 'IN';
   }
 
-  sel.innerHTML = countries
+  const continentHtml = CONTINENT_OPTIONS.map((c) => {
+    const val = `CONTINENT:${c.code}`;
+    const cnt = continentCounts.get(c.code) || { active: 0, legacy: 0 };
+    return `<option value="${escapeHtml(val)}" ${
+      val === state.selectedCountry ? 'selected' : ''
+    }>${escapeHtml(c.label)} — ${cnt.active} Airlines</option>`;
+  }).join('');
+
+  const countryHtml = countries
     .map(([iso, c]) => {
       const name = resolveCountryName(iso);
       const label =
@@ -630,14 +702,29 @@ function renderCountryOptions(): void {
       }>${escapeHtml(label)}</option>`;
     })
     .join('');
+
+  sel.innerHTML = `<optgroup label="Continents">${continentHtml}</optgroup><optgroup label="Countries">${countryHtml}</optgroup>`;
 }
 
 function renderAirlinesChecklist(): void {
-  const country = state.selectedCountry;
+  const selection = state.selectedCountry;
+  const isContinent = selection.startsWith('CONTINENT:');
+  const contCode = isContinent ? (selection.slice('CONTINENT:'.length) as ContinentCode) : null;
+
+  const matchesSelection = (a: Airline) => {
+    if (isContinent && contCode) {
+      if (contCode === 'ALL') return true;
+      return getContinentForCountry(a.country) === contCode;
+    }
+    return a.country === selection;
+  };
+
   const countryAirlinesActive = Object.values(AIRLINES).filter(
-    (a) => a.country === country && a.active && !a.isCatalogOnly
+    (a) => matchesSelection(a) && a.active && !a.isCatalogOnly
   );
-  const countryAirlinesLegacy = Object.values(AIRLINES).filter((a) => a.country === country && !a.active);
+  const countryAirlinesLegacy = Object.values(AIRLINES).filter(
+    (a) => matchesSelection(a) && !a.active && !a.isCatalogOnly
+  );
 
   const flownMap = new Map<string, number>();
   state.flights.forEach((f) => {
@@ -653,26 +740,29 @@ function renderAirlinesChecklist(): void {
   const totalActive = countryAirlinesActive.length;
   const pct = totalActive > 0 ? Math.round((flownActiveCount / totalActive) * 100) : 0;
 
-  const countryLabel = resolveCountryName(country);
+  const regionLabel =
+    isContinent && contCode ? getContinentLabel(contCode) : resolveCountryName(selection);
   const labelEl = document.getElementById('countryProgressLabel');
   const numEl = document.getElementById('countryProgressNumbers');
   const barEl = document.getElementById('countryProgressBar') as HTMLElement | null;
   const hintEl = document.getElementById('countryProgressHint');
 
-  if (labelEl) labelEl.textContent = `${countryLabel} Active Scheduled Airlines`;
+  if (labelEl) labelEl.textContent = `${regionLabel} Active Scheduled Airlines`;
   if (numEl) numEl.textContent = `${flownActiveCount} / ${totalActive} Flown (${pct}%)`;
   if (barEl) barEl.style.width = `${pct}%`;
 
   if (hintEl) {
-    if (country === 'IN') {
+    if (selection === 'IN') {
       const yetNames = countryAirlinesActive
         .filter((a) => !(flownMap.get(a.code)! > 0))
         .map((a) => `${a.name} (${a.code})`);
       hintEl.textContent = yetNames.length
         ? `Yet to fly in India: ${yetNames.join(', ')}. (Legacy Vistara UK flights are preserved separately.)`
         : 'You have flown every active scheduled passenger airline in India!';
+    } else if (isContinent) {
+      hintEl.textContent = `Showing active mainline, regional & LCC carriers across ${regionLabel}. Log a flight to mark one flown.`;
     } else {
-      hintEl.textContent = `Showing major, mainline, regional & LCC carriers based in ${countryLabel}. Log a flight to mark one flown.`;
+      hintEl.textContent = `Showing major, mainline, regional & LCC carriers based in ${regionLabel}. Log a flight to mark one flown.`;
     }
   }
 
@@ -692,7 +782,7 @@ function renderAirlinesChecklist(): void {
 
   if (list.length === 0) {
     container.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center text-xs text-slate-400 sm:col-span-2">No airlines in this filter category for ${escapeHtml(
-      countryLabel
+      regionLabel
     )}.</div>`;
     return;
   }
@@ -717,7 +807,9 @@ function renderAirlinesChecklist(): void {
                   <h3 class="text-sm font-bold text-white">${escapeHtml(a.name)}</h3>
                   <span class="font-mono-code text-[11px] text-slate-400">${escapeHtml(a.code)}/${escapeHtml(a.icao)}</span>
                 </div>
-                <p class="text-[11px] text-slate-400">${escapeHtml(a.type)}</p>
+                <p class="text-[11px] text-slate-400">${escapeHtml(a.type)}${
+                  isContinent ? ` · ${escapeHtml(resolveCountryName(a.country))}` : ''
+                }</p>
               </div>
             </div>
             ${statusBadge}
@@ -745,10 +837,79 @@ function renderAirlinesChecklist(): void {
     .join('');
 }
 
+function renderScanCandidateRow(c: ScannedCandidate): string {
+  const paxNames = c.passengers && c.passengers.length > 0 ? c.passengers.join(', ') : '';
+  const paxBadge =
+    c.passengerMatchStatus === 'matched'
+      ? `<span class="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">Passenger Matched${
+          paxNames ? `: ${escapeHtml(paxNames)}` : ''
+        }</span>`
+      : c.passengerMatchStatus === 'unknown'
+        ? '<span class="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Passenger Unknown</span>'
+        : c.passengerMatchStatus === 'mismatch'
+          ? `<span class="rounded-md bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-orange-300">Passenger: ${escapeHtml(
+              paxNames || 'No Match'
+            )}</span>`
+          : paxNames
+            ? `<span class="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">Pax: ${escapeHtml(
+                paxNames
+              )}</span>`
+            : '';
+
+  return `
+    <label class="flex items-start gap-3 rounded-xl border ${
+      c.isCancelled
+        ? 'border-rose-500/35 bg-rose-500/10'
+        : c.isDuplicate
+          ? 'border-slate-700 bg-slate-900/50 opacity-75'
+          : c.passengerMatchStatus === 'unknown' || c.passengerMatchStatus === 'mismatch'
+            ? 'border-amber-500/35 bg-slate-900/85'
+            : 'border-slate-700/80 bg-slate-900/90'
+    } p-3 cursor-pointer">
+      <input type="checkbox" data-scan-cid="${escapeHtml(c.cid)}" ${
+        c.selected ? 'checked' : ''
+      } class="scan-check mt-1 h-4 w-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500" />
+      <div class="flex-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${getAirlineSymbolSvg(c.airline, AIRLINES, 24)}
+          <span class="font-mono-code text-xs font-bold text-white">${escapeHtml(c.flightNo)}</span>
+          <span class="font-mono-code text-xs font-semibold text-sky-300">${escapeHtml(c.from)} → ${escapeHtml(c.to)}</span>
+          <span class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+            c.status === 'upcoming' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/15 text-sky-300'
+          }">${c.status === 'upcoming' ? 'Upcoming' : 'Past'}</span>
+          ${paxBadge}
+          ${
+            c.isCancelled
+              ? '<span class="rounded-md bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">Cancellation Detected</span>'
+              : ''
+          }
+          ${
+            c.isScheduleUpdate
+              ? '<span class="rounded-md bg-indigo-500/25 px-1.5 py-0.5 text-[10px] font-bold text-indigo-200">Schedule Update</span>'
+              : ''
+          }
+          ${
+            c.isDuplicate
+              ? '<span class="rounded-md bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">Already Logged</span>'
+              : ''
+          }
+        </div>
+        <div class="mt-1 text-[11px] text-slate-400">
+          ${formatDateShort(c.date)}${
+            c.depTime ? ` · ${escapeHtml(c.depTime)}–${escapeHtml(c.arrTime)}` : ''
+          }${c.pnr ? ` · PNR ${escapeHtml(c.pnr)}` : ''}${
+            c.seat ? ` · Seat ${escapeHtml(c.seat)}` : ''
+          } · Source: ${escapeHtml(c.source)}
+        </div>
+      </div>
+    </label>`;
+}
+
 function renderScanResults(): void {
   const card = document.getElementById('scanResultsCard');
   const listEl = document.getElementById('scanResultsList');
   const metaEl = document.getElementById('scanResultsMeta');
+  const importBtn = document.getElementById('importScannedBtn');
   if (!card || !listEl || !metaEl) return;
 
   if (state.scannedCandidates.length === 0) {
@@ -760,57 +921,48 @@ function renderScanResults(): void {
   const readyCount = state.scannedCandidates.filter((c) => c.selected).length;
   metaEl.textContent = `${state.scannedCandidates.length} flight${
     state.scannedCandidates.length === 1 ? '' : 's'
-  } detected · ${readyCount} selected for import`;
+  } listed · ${readyCount} selected for import`;
 
-  listEl.innerHTML = state.scannedCandidates
-    .map(
-      (c) => `
-      <label class="flex items-start gap-3 rounded-xl border ${
-        c.isCancelled
-          ? 'border-rose-500/35 bg-rose-500/10'
-          : c.isDuplicate
-            ? 'border-slate-700 bg-slate-900/50 opacity-75'
-            : 'border-slate-700/80 bg-slate-900/90'
-      } p-3 cursor-pointer">
-        <input type="checkbox" data-scan-cid="${escapeHtml(c.cid)}" ${
-        c.selected ? 'checked' : ''
-      } class="scan-check mt-1 h-4 w-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500" />
-        <div class="flex-1 min-w-0">
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${getAirlineSymbolSvg(c.airline, AIRLINES, 24)}
-            <span class="font-mono-code text-xs font-bold text-white">${escapeHtml(c.flightNo)}</span>
-            <span class="font-mono-code text-xs font-semibold text-sky-300">${escapeHtml(c.from)} → ${escapeHtml(c.to)}</span>
-            <span class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-              c.status === 'upcoming' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/15 text-sky-300'
-            }">${c.status === 'upcoming' ? 'Upcoming' : 'Past'}</span>
-            ${
-              c.isCancelled
-                ? '<span class="rounded-md bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">Cancellation Detected</span>'
-                : ''
-            }
-            ${
-              c.isScheduleUpdate
-                ? '<span class="rounded-md bg-indigo-500/25 px-1.5 py-0.5 text-[10px] font-bold text-indigo-200">Schedule Update</span>'
-                : ''
-            }
-            ${
-              c.isDuplicate
-                ? '<span class="rounded-md bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">Already Logged</span>'
-                : ''
-            }
+  if (importBtn) {
+    const span = importBtn.querySelector('span');
+    if (span) span.textContent = readyCount > 0 ? `Import Selected (${readyCount})` : 'Import Selected';
+  }
+
+  const paxFilterActive = Boolean(state.passengerFilter.enabled && state.passengerFilter.keyword.trim());
+  const isUnmatchedActive = (c: ScannedCandidate) =>
+    !c.isCancelled &&
+    (c.passengerMatchStatus === 'unknown' || c.passengerMatchStatus === 'mismatch');
+  const unmatchedList = paxFilterActive ? state.scannedCandidates.filter(isUnmatchedActive) : [];
+  const primaryList = paxFilterActive
+    ? state.scannedCandidates.filter((c) => !isUnmatchedActive(c))
+    : state.scannedCandidates;
+
+  let html = '';
+  if (primaryList.length > 0) {
+    html += primaryList.map(renderScanCandidateRow).join('');
+  }
+  if (unmatchedList.length > 0) {
+    const allUnmatchedSelected = unmatchedList.every((c) => c.selected);
+    html += `
+      <div class="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2" data-unmatched-passenger-section>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-amber-300">Passenger Unknown or Didn't Match (${unmatchedList.length})</div>
+            <p class="text-[11px] text-slate-400">Not auto-added because no passenger matched "${escapeHtml(
+              state.passengerFilter.keyword.trim()
+            )}". Select any to add manually.</p>
           </div>
-          <div class="mt-1 text-[11px] text-slate-400">
-            ${formatDateShort(c.date)}${
-              c.depTime ? ` · ${escapeHtml(c.depTime)}–${escapeHtml(c.arrTime)}` : ''
-            }${c.pnr ? ` · PNR ${escapeHtml(c.pnr)}` : ''}${
-              c.seat ? ` · Seat ${escapeHtml(c.seat)}` : ''
-            } · Source: ${escapeHtml(c.source)}
-            ${c.routeMissing ? ' · <span class="text-amber-300">Verify airports after import</span>' : ''}
-          </div>
+          <button type="button" id="toggleSelectUnmatchedBtn" class="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 active:scale-95">
+            ${allUnmatchedSelected ? 'Unselect All' : 'Select All'}
+          </button>
         </div>
-      </label>`
-    )
-    .join('');
+        <div class="space-y-2">
+          ${unmatchedList.map(renderScanCandidateRow).join('')}
+        </div>
+      </div>`;
+  }
+
+  listEl.innerHTML = html;
 }
 
 function renderConnectedAccounts(): void {
@@ -928,9 +1080,24 @@ function applyScannedCandidate(c: ScannedCandidate): 'added' | 'updated' {
       if (c.depTime) ex.depTime = c.depTime;
       if (c.arrTime) ex.arrTime = c.arrTime;
       if (c.seat) ex.seat = c.seat;
+      if (c.pnr && !ex.pnr) ex.pnr = c.pnr;
       ex.status = ex.date > state.todayIso ? 'upcoming' : 'past';
       return 'updated';
     }
+  }
+  const existingExact = state.flights.find(
+    (x) =>
+      x.flightNo.trim().toUpperCase() === c.flightNo.trim().toUpperCase() &&
+      x.date === c.date &&
+      x.from === c.from &&
+      x.to === c.to
+  );
+  if (existingExact) {
+    if (c.depTime && !existingExact.depTime) existingExact.depTime = c.depTime;
+    if (c.arrTime && !existingExact.arrTime) existingExact.arrTime = c.arrTime;
+    if (c.seat && !existingExact.seat) existingExact.seat = c.seat;
+    if (c.pnr && !existingExact.pnr) existingExact.pnr = c.pnr;
+    return 'updated';
   }
   state.flights.push({
     id: `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -946,7 +1113,8 @@ function applyScannedCandidate(c: ScannedCandidate): 'added' | 'updated' {
     cabin: c.cabin,
     aircraft: '',
     operatingAirline: '',
-    status: c.status
+    status: c.status,
+    source: 'scan'
   });
   return 'added';
 }
@@ -958,7 +1126,22 @@ function commitAutoScannedResults(
 ): void {
   const autoLogEl = document.getElementById('autoLogToggle') as HTMLInputElement | null;
   const autoLog = autoLogEl ? autoLogEl.checked : true;
-  const validNew = candidates.filter((c) => !c.isCancelled && !c.isDuplicate);
+  const paxFilterActive = Boolean(state.passengerFilter.enabled && state.passengerFilter.keyword.trim());
+
+  const validNew = candidates.filter(
+    (c) =>
+      !c.isCancelled &&
+      !c.isDuplicate &&
+      (!paxFilterActive || c.passengerMatchStatus === 'matched')
+  );
+  const validSet = new Set(validNew.map((c) => c.cid));
+  const unmatchedCount = paxFilterActive
+    ? candidates.filter(
+        (c) =>
+          !c.isCancelled &&
+          (c.passengerMatchStatus === 'unknown' || c.passengerMatchStatus === 'mismatch')
+      ).length
+    : 0;
 
   const existingIdx = state.connectedAccounts.findIndex(
     (a) => a.email.toLowerCase() === accountEmail.toLowerCase()
@@ -982,19 +1165,27 @@ function commitAutoScannedResults(
       else added++;
     });
     refreshAll();
-    state.scannedCandidates = candidates.filter((c) => c.isCancelled || c.isDuplicate);
+    state.scannedCandidates = candidates.filter((c) => !validSet.has(c.cid));
     renderScanResults();
+    const unmatchedNote =
+      unmatchedCount > 0 ? ` · ${unmatchedCount} awaiting passenger review` : '';
     showToast(
-      `Auto-synced ${accountEmail}: ${added} added${updated ? `, ${updated} schedule updated` : ''}!`
+      `Auto-synced ${accountEmail}: ${added} added${updated ? `, ${updated} schedule updated` : ''}${unmatchedNote}!`
     );
   } else {
     state.scannedCandidates = candidates;
     renderScanResults();
-    showToast(
-      `Scanned ${accountEmail}: found ${candidates.length} flight email${
-        candidates.length === 1 ? '' : 's'
-      }`
-    );
+    if (paxFilterActive && unmatchedCount > 0 && validNew.length === 0) {
+      showToast(
+        `Scanned ${accountEmail}: 0 matched "${state.passengerFilter.keyword.trim()}" · ${unmatchedCount} listed for manual selection`
+      );
+    } else {
+      showToast(
+        `Scanned ${accountEmail}: found ${candidates.length} flight email${
+          candidates.length === 1 ? '' : 's'
+        }`
+      );
+    }
   }
 }
 
@@ -1038,6 +1229,7 @@ function startGmailOAuthConnect(loginHint = ''): void {
             scanPdfs: scanPdfToggle ? scanPdfToggle.checked : true,
             incremental: incToggle ? incToggle.checked : true,
             keywords: state.scanKeywords,
+            passengerFilter: state.passengerFilter,
             existingFlights: state.flights,
             airports: AIRPORTS,
             airlines: AIRLINES,
@@ -1135,7 +1327,8 @@ function runDemoAutoScan(): void {
         state.flights,
         AIRPORTS,
         AIRLINES,
-        state.todayIso
+        state.todayIso,
+        state.passengerFilter
       )
     );
     idx += 1;
@@ -1284,11 +1477,26 @@ function renderDuplicateReview(): void {
 }
 
 function runDuplicateCheck(options: { announceClean?: boolean; silentAuto?: boolean } = {}): void {
+  const hallucinationCheck = removeHallucinatedFlights(
+    state.flights,
+    AIRPORTS,
+    AIRLINES,
+    BASELINE_FLIGHT_IDS
+  );
+  let hallucinationsRemoved = 0;
+  if (hallucinationCheck.removedCount > 0) {
+    state.flights = hallucinationCheck.flights;
+    hallucinationsRemoved = hallucinationCheck.removedCount;
+  }
+
   const dedup = autoRemoveExactDuplicates(state.flights);
   let autoRemoved = 0;
   if (dedup.removedCount > 0) {
     state.flights = dedup.flights;
     autoRemoved = dedup.removedCount;
+  }
+
+  if (hallucinationsRemoved > 0 || autoRemoved > 0) {
     saveFlights();
     renderStats();
     mapController.drawCountries();
@@ -1329,9 +1537,18 @@ function runDuplicateCheck(options: { announceClean?: boolean; silentAuto?: bool
 
   renderDuplicateReview();
 
-  if (autoRemoved > 0 && !options.silentAuto) {
+  if ((hallucinationsRemoved > 0 || autoRemoved > 0) && !options.silentAuto) {
+    const parts: string[] = [];
+    if (hallucinationsRemoved > 0) {
+      parts.push(
+        `${hallucinationsRemoved} hallucinated flight${hallucinationsRemoved === 1 ? '' : 's'}`
+      );
+    }
+    if (autoRemoved > 0) {
+      parts.push(`${autoRemoved} exact duplicate${autoRemoved === 1 ? '' : 's'}`);
+    }
     showToast(
-      `Auto-removed ${autoRemoved} exact duplicate flight${autoRemoved === 1 ? '' : 's'}${
+      `Removed ${parts.join(' and ')}${
         groups.length > 0 ? ` · ${groups.length} conflict${groups.length === 1 ? '' : 's'} need review` : ''
       }`
     );
@@ -1341,7 +1558,7 @@ function runDuplicateCheck(options: { announceClean?: boolean; silentAuto?: bool
         `Found ${groups.length} possible duplicate group${groups.length === 1 ? '' : 's'} to review`
       );
     } else {
-      showToast('No duplicate flights found');
+      showToast('No duplicates or hallucinations found');
     }
   }
 }
@@ -1802,6 +2019,37 @@ function bindEvents(): void {
     }
   });
 
+  document.getElementById('passengerFilterToggle')?.addEventListener('change', (e) => {
+    state.passengerFilter.enabled = (e.target as HTMLInputElement).checked;
+    savePassengerFilter();
+    if (state.scannedCandidates.length > 0) {
+      state.scannedCandidates = applyPassengerFilterToCandidates(
+        state.scannedCandidates,
+        state.passengerFilter
+      );
+      renderScanResults();
+    }
+  });
+
+  document.getElementById('passengerNameInput')?.addEventListener('input', (e) => {
+    const val = (e.target as HTMLInputElement).value;
+    const wasEmpty = !state.passengerFilter.keyword.trim();
+    state.passengerFilter.keyword = val;
+    if (wasEmpty && val.trim() && !state.passengerFilter.enabled) {
+      state.passengerFilter.enabled = true;
+      const toggleEl = document.getElementById('passengerFilterToggle') as HTMLInputElement | null;
+      if (toggleEl) toggleEl.checked = true;
+    }
+    savePassengerFilter();
+    if (state.scannedCandidates.length > 0) {
+      state.scannedCandidates = applyPassengerFilterToCandidates(
+        state.scannedCandidates,
+        state.passengerFilter
+      );
+      renderScanResults();
+    }
+  });
+
   document.querySelectorAll<HTMLButtonElement>('.sample-email-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-sample') || '';
@@ -1814,7 +2062,8 @@ function bindEvents(): void {
         state.flights,
         AIRPORTS,
         AIRLINES,
-        state.todayIso
+        state.todayIso,
+        state.passengerFilter
       );
       renderScanResults();
       showToast('Sample email scanned');
@@ -1830,14 +2079,15 @@ function bindEvents(): void {
       state.flights,
       AIRPORTS,
       AIRLINES,
-      state.todayIso
+      state.todayIso,
+      state.passengerFilter
     );
     state.scannedCandidates = found;
     renderScanResults();
     showToast(
       found.length
         ? `Detected ${found.length} flight${found.length > 1 ? 's' : ''}`
-        : 'No flight numbers or airport routes found'
+        : 'No legit flights with valid PNR and route found'
     );
   });
 
@@ -1860,12 +2110,28 @@ function bindEvents(): void {
           const buf = new Uint8Array(await file.arrayBuffer());
           const pdfText = await extractTextFromPdfBytes(buf);
           results.push(
-            ...parseEmailText(pdfText, file.name, state.flights, AIRPORTS, AIRLINES, state.todayIso)
+            ...parseEmailText(
+              pdfText,
+              file.name,
+              state.flights,
+              AIRPORTS,
+              AIRLINES,
+              state.todayIso,
+              state.passengerFilter
+            )
           );
         } else {
           const txt = await file.text();
           results.push(
-            ...parseEmailText(txt, file.name, state.flights, AIRPORTS, AIRLINES, state.todayIso)
+            ...parseEmailText(
+              txt,
+              file.name,
+              state.flights,
+              AIRPORTS,
+              AIRLINES,
+              state.todayIso,
+              state.passengerFilter
+            )
           );
         }
       } catch {
@@ -1889,16 +2155,35 @@ function bindEvents(): void {
     }
   });
 
+  document.getElementById('scanResultsList')?.addEventListener('click', (e) => {
+    const toggleBtn = (e.target as HTMLElement).closest('#toggleSelectUnmatchedBtn');
+    if (!toggleBtn) return;
+    const unmatched = state.scannedCandidates.filter(
+      (c) =>
+        !c.isCancelled &&
+        (c.passengerMatchStatus === 'unknown' || c.passengerMatchStatus === 'mismatch')
+    );
+    if (unmatched.length === 0) return;
+    const allSelected = unmatched.every((c) => c.selected);
+    unmatched.forEach((c) => {
+      c.selected = !allSelected;
+    });
+    renderScanResults();
+  });
+
   document.getElementById('importScannedBtn')?.addEventListener('click', () => {
     const toImport = state.scannedCandidates.filter((c) => c.selected);
     if (!toImport.length) {
       showToast('Select at least one detected flight to import');
       return;
     }
+    const importedIds = new Set(toImport.map((c) => c.cid));
     toImport.forEach((c) => applyScannedCandidate(c));
-    state.scannedCandidates = [];
-    const pasteEl = document.getElementById('emailPasteInput') as HTMLTextAreaElement | null;
-    if (pasteEl) pasteEl.value = '';
+    state.scannedCandidates = state.scannedCandidates.filter((c) => !importedIds.has(c.cid));
+    if (state.scannedCandidates.length === 0) {
+      const pasteEl = document.getElementById('emailPasteInput') as HTMLTextAreaElement | null;
+      if (pasteEl) pasteEl.value = '';
+    }
     renderScanResults();
     refreshAll();
     showToast(`Imported ${toImport.length} flight${toImport.length > 1 ? 's' : ''} to your log & map!`);
@@ -1968,6 +2253,7 @@ function bindEvents(): void {
     const rawOp = (document.getElementById('inputOperatingAirline') as HTMLInputElement).value;
     const opCode = rawOp.trim() ? extractIataFromInput(rawOp, 2) : '';
 
+    const existingEditing = editId ? state.flights.find((x) => x.id === editId) : undefined;
     const record: FlightRecord = {
       id: editId || `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       from,
@@ -1985,7 +2271,8 @@ function bindEvents(): void {
       seat: (document.getElementById('inputSeat') as HTMLInputElement).value.trim().toUpperCase(),
       cabin: (document.getElementById('inputCabin') as HTMLSelectElement).value,
       aircraft: (document.getElementById('inputAircraft') as HTMLInputElement).value.trim(),
-      operatingAirline: /^[A-Z0-9]{2}$/.test(opCode) ? opCode : ''
+      operatingAirline: /^[A-Z0-9]{2}$/.test(opCode) ? opCode : '',
+      source: existingEditing?.source || 'manual'
     };
 
     const prevCount = state.flights.length;
@@ -2087,6 +2374,7 @@ window.addEventListener('DOMContentLoaded', () => {
   renderAirlinesChecklist();
   renderConnectedAccounts();
   renderScanKeywords();
+  syncPassengerFilterInputs();
   mapController.init();
 
   scheduleBackgroundDuplicateCheck(50);

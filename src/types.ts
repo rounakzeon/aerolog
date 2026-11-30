@@ -29,6 +29,15 @@ export interface Airline {
   textColor: string;
 }
 
+export type FlightSource = 'baseline' | 'manual' | 'scan';
+
+export type ContinentCode = 'ALL' | 'AS' | 'EU' | 'NA' | 'SA' | 'AF' | 'OC';
+
+export interface PassengerFilterConfig {
+  enabled: boolean;
+  keyword: string;
+}
+
 export interface FlightRecord {
   id: string;
   date: string;
@@ -44,6 +53,7 @@ export interface FlightRecord {
   aircraft?: string;
   operatingAirline?: string;
   status: FlightStatus;
+  source?: FlightSource;
 }
 
 export interface ConnectedAccount {
@@ -58,6 +68,8 @@ export interface ScanKeywords {
   tickets: string[];
   airlines: string[];
 }
+
+export type PassengerMatchStatus = 'matched' | 'unknown' | 'mismatch';
 
 export interface ScannedCandidate {
   cid: string;
@@ -78,6 +90,8 @@ export interface ScannedCandidate {
   isDuplicate: boolean;
   isScheduleUpdate?: boolean;
   updateExistingId?: string;
+  passengers?: string[];
+  passengerMatchStatus?: PassengerMatchStatus;
   selected: boolean;
 }
 

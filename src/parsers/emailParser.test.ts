@@ -171,3 +171,79 @@ test('Duplicate & schedule-change detector distinguishes exact duplicate vs resc
   assert.equal(rescheduled.updateExistingId, 'f1');
   assert.equal(rescheduled.selected, true);
 });
+
+test('Parser rejects flights missing PNR or with bogus routes, and extracts parenthesized carrier codes & HTML tables cleanly', () => {
+  const missingPnr = `
+    IndiGo Flight 6E 201
+    Date: 15 Jan 2027
+    Route: BLR -> DEL 06:15 - 08:55
+  `;
+  assert.equal(
+    parseEmailText(missingPnr, 'No PNR', [], CURATED_AIRPORTS, CURATED_AIRLINES, '2026-11-30').length,
+    0
+  );
+
+  const bogusRoute = `
+    PNR: M9Q2PL
+    Date: 15 Jan 2027
+    Flight 9I 101: JFK -> LHR 06:15 - 18:10
+  `;
+  assert.equal(
+    parseEmailText(bogusRoute, 'Bogus Route', [], CURATED_AIRPORTS, CURATED_AIRLINES, '2026-11-30').length,
+    0
+  );
+
+  const htmlTableTicket = `
+    <html><body>
+      <h2>Booking Confirmed</h2>
+      <table>
+        <tr><td>PNR:</td><td><strong>K9M4TR</strong></td></tr>
+        <tr><td>Passenger:</td><td>Ms. Aditi Verma</td></tr>
+        <tr><td>Date:</td><td>19 Feb 2027</td></tr>
+        <tr><td>Flight:</td><td>IndiGo (6E) 7313</td></tr>
+        <tr><td>Route:</td><td>CCU</td><td>-></td><td>SHL</td></tr>
+        <tr><td>Time:</td><td>10:00</td><td>11:15</td></tr>
+      </table>
+    </body></html>
+  `;
+  const tableMatched = parseEmailText(
+    htmlTableTicket,
+    'HTML Table',
+    [],
+    CURATED_AIRPORTS,
+    CURATED_AIRLINES,
+    '2026-11-30',
+    { enabled: true, keyword: 'ADITI' }
+  );
+  assert.equal(tableMatched.length, 1);
+  assert.equal(tableMatched[0].flightNo, '6E 7313');
+  assert.equal(tableMatched[0].from, 'CCU');
+  assert.equal(tableMatched[0].to, 'SHL');
+  assert.equal(tableMatched[0].pnr, 'K9M4TR');
+  assert.equal(tableMatched[0].passengerMatchStatus, 'matched');
+  assert.equal(tableMatched[0].selected, true);
+
+  const tableMismatch = parseEmailText(
+    htmlTableTicket,
+    'HTML Table',
+    [],
+    CURATED_AIRPORTS,
+    CURATED_AIRLINES,
+    '2026-11-30',
+    { enabled: true, keyword: 'Rounak' }
+  );
+  assert.equal(tableMismatch.length, 1);
+  assert.equal(tableMismatch[0].passengerMatchStatus, 'mismatch');
+  assert.equal(tableMismatch[0].selected, false);
+
+  const cancelledSample = parseEmailText(
+    SAMPLE_EMAILS.cancelled,
+    'Sample Cancelled',
+    [],
+    CURATED_AIRPORTS,
+    CURATED_AIRLINES,
+    '2026-11-30'
+  );
+  assert.equal(cancelledSample[0].flightNo, '6E 7313');
+  assert.equal(cancelledSample[0].pnr, 'E21B8F');
+});
