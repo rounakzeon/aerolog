@@ -101,6 +101,14 @@ import { extractTextFromPdfBytes } from './parsers/pdfParser';
 import { WorldMapController, renderRouteListHtml } from './map/worldMap';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
 import { attachAutocomplete } from './components/autocomplete';
+import {
+  applyAirportEdit,
+  applySavedAirportCorrections,
+  rememberAirportCorrections,
+  resolveAirportInput,
+  type AirportCorrections,
+  type AirportEdit
+} from './utils/scanAirportEdits';
 import { renderDuplicateReviewHtml } from './components/duplicateReview';
 import { initPwaControls } from './pwa/installPrompt';
 
@@ -856,6 +864,27 @@ const SCAN_REVIEW_LABELS: Record<ScanReviewReason, string> = {
   ambiguous_date: 'day/month order unclear'
 };
 
+function scanAirportPlace(code: string): string {
+  const ap = AIRPORTS[code];
+  return ap
+    ? escapeHtml(ap.city || ap.name)
+    : `<span class="text-amber-300">${escapeHtml(code)} (not in airport list)</span>`;
+}
+
+/** Inline 3-letter box for fixing one flight's origin or destination code. */
+function renderScanAirportInput(c: ScannedCandidate, field: 'from' | 'to'): string {
+  const code = field === 'from' ? c.from : c.to;
+  const ap = AIRPORTS[code];
+  const label = `${field === 'from' ? 'Origin' : 'Destination'} airport code for ${c.flightNo} on ${c.date}`;
+  return `<input type="text" inputmode="text" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" data-scan-ap="${field}" data-scan-cid="${escapeHtml(
+    c.cid
+  )}" value="${escapeHtml(code)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(
+    ap ? `${ap.code} — ${ap.name}, ${ap.city}` : `${code} is not in the airport list`
+  )} · tap to change" class="scan-ap-input w-12 rounded-md border ${
+    ap ? 'border-slate-600' : 'border-amber-500/70'
+  } bg-slate-950 px-1 py-1 text-center font-mono-code text-xs font-semibold uppercase text-sky-300 focus:border-sky-400 focus:bg-slate-900 focus:text-white focus:outline-none" />`;
+}
+
 function renderScanCandidateRow(c: ScannedCandidate): string {
   const paxNames = c.passengers && c.passengers.length > 0 ? c.passengers.join(', ') : '';
   const paxBadge =
@@ -892,7 +921,10 @@ function renderScanCandidateRow(c: ScannedCandidate): string {
         <div class="flex flex-wrap items-center gap-1.5">
           ${getAirlineSymbolSvg(c.airline, AIRLINES, 24)}
           <span class="font-mono-code text-xs font-bold text-white">${escapeHtml(c.flightNo)}</span>
-          <span class="font-mono-code text-xs font-semibold text-sky-300">${escapeHtml(c.from)} → ${escapeHtml(c.to)}</span>
+          <span class="inline-flex items-center gap-1 font-mono-code text-xs font-semibold text-sky-300">${renderScanAirportInput(
+            c,
+            'from'
+          )}<span aria-hidden="true">→</span>${renderScanAirportInput(c, 'to')}</span>
           <span class="rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
             c.status === 'upcoming' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/15 text-sky-300'
           }">${c.status === 'upcoming' ? 'Upcoming' : 'Past'}</span>
@@ -915,12 +947,20 @@ function renderScanCandidateRow(c: ScannedCandidate): string {
               : ''
           }
           ${
+            c.originalRoute
+              ? `<span class="rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200">Airports edited · email said ${escapeHtml(
+                  c.originalRoute.from
+                )} → ${escapeHtml(c.originalRoute.to)}</span>`
+              : ''
+          }
+          ${
             c.isDuplicate
               ? '<span class="rounded-md bg-slate-700 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">Already Logged</span>'
               : ''
           }
         </div>
-        <div class="mt-1 text-[11px] text-slate-400">
+        <div class="mt-1 text-[11px] text-slate-300">${scanAirportPlace(c.from)} → ${scanAirportPlace(c.to)}</div>
+        <div class="mt-0.5 text-[11px] text-slate-400">
           ${formatDateShort(c.date)}${
             c.depTime ? ` · ${escapeHtml(c.depTime)}–${escapeHtml(c.arrTime)}` : ''
           }${c.pnr ? ` · PNR ${escapeHtml(c.pnr)}` : ''}${
@@ -953,6 +993,8 @@ function renderScanResults(): void {
     const span = importBtn.querySelector('span');
     if (span) span.textContent = readyCount > 0 ? `Import Selected (${readyCount})` : 'Import Selected';
   }
+  const bulkCountEl = document.getElementById('scanBulkSelectedCount');
+  if (bulkCountEl) bulkCountEl.textContent = `${readyCount} selected flight${readyCount === 1 ? '' : 's'}`;
 
   const paxFilterActive = Boolean(state.passengerFilter.enabled && state.passengerFilter.keyword.trim());
   const isUnmatchedActive = (c: ScannedCandidate) =>
@@ -989,6 +1031,76 @@ function renderScanResults(): void {
   }
 
   listEl.innerHTML = html;
+}
+
+function scanEditContext() {
+  return { airports: AIRPORTS, existingFlights: state.flights };
+}
+
+function loadAirportCorrections(): AirportCorrections {
+  return readLocalJson<AirportCorrections>(STORAGE_KEYS.AIRPORT_CORRECTIONS) || {};
+}
+
+/** Applies airport fixes the user imported before, so a re-scan doesn't offer the wrong route again. */
+function prepareScanCandidates(list: ScannedCandidate[]): ScannedCandidate[] {
+  return applySavedAirportCorrections(list, loadAirportCorrections(), scanEditContext());
+}
+
+/**
+ * Re-renders the detected-flights list after an inline edit without losing the box the user moved to
+ * (e.g. tabbing from From to To), since the edit commits on blur and the list is rebuilt.
+ */
+function rerenderScanResultsKeepingFocus(): void {
+  window.setTimeout(() => {
+    const active = document.activeElement as HTMLInputElement | null;
+    const cid = active?.getAttribute('data-scan-cid');
+    const field = active?.getAttribute('data-scan-ap') || (active?.classList.contains('scan-check') ? 'check' : '');
+    renderScanResults();
+    if (!cid || !field) return;
+    const target = Array.from(
+      document.querySelectorAll<HTMLInputElement>('#scanResultsList .scan-ap-input, #scanResultsList .scan-check')
+    ).find(
+      (el) =>
+        el.getAttribute('data-scan-cid') === cid &&
+        (el.getAttribute('data-scan-ap') || (el.classList.contains('scan-check') ? 'check' : '')) === field
+    );
+    if (target) {
+      target.focus();
+      if (field !== 'check') target.select();
+    }
+  }, 0);
+}
+
+/** Applies an airport edit to the detected flights and reports what happened. */
+function editScannedAirports(
+  edit: AirportEdit,
+  targetCids: ReadonlySet<string> | null,
+  selectEdited = false
+): number {
+  const outcome = applyAirportEdit(state.scannedCandidates, targetCids, edit, scanEditContext(), { selectEdited });
+  state.scannedCandidates = outcome.candidates;
+  const notes: string[] = [];
+  if (outcome.sameAirport > 0) {
+    notes.push(
+      `${outcome.sameAirport} skipped: From and To would be the same airport`
+    );
+  }
+  if (outcome.nowDuplicate > 0) {
+    notes.push(`${outcome.nowDuplicate} already in your log`);
+  }
+  if (outcome.changed > 0 && outcome.unknownCodes.length > 0) {
+    notes.push(`${outcome.unknownCodes.join(', ')} not in the airport list, double-check it`);
+  }
+  if (outcome.changed > 0) {
+    showToast(
+      `Updated airports on ${outcome.changed} flight${outcome.changed === 1 ? '' : 's'}${
+        notes.length ? ` · ${notes.join(' · ')}` : ''
+      }`
+    );
+  } else if (notes.length) {
+    showToast(`Nothing changed · ${notes.join(' · ')}`);
+  }
+  return outcome.changed;
 }
 
 function renderConnectedAccounts(): void {
@@ -1159,6 +1271,7 @@ function commitAutoScannedResults(
   candidates: ScannedCandidate[],
   providerLabel: string
 ): void {
+  candidates = prepareScanCandidates(candidates);
   const autoLogEl = document.getElementById('autoLogToggle') as HTMLInputElement | null;
   const autoLog = autoLogEl ? autoLogEl.checked : true;
   const paxFilterActive = Boolean(state.passengerFilter.enabled && state.passengerFilter.keyword.trim());
@@ -1692,6 +1805,10 @@ function setupAutocompletes(): void {
 
   if (fromEl) attachAutocomplete(fromEl, airportOptions);
   if (toEl) attachAutocomplete(toEl, airportOptions);
+  for (const id of ['bulkFromInput', 'bulkToInput', 'bulkReplaceWithInput']) {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el) attachAutocomplete(el, airportOptions);
+  }
 
   const airlineOptions = (q: string) =>
     searchAirlines(q, AIRLINES, 20).map((a) => ({
@@ -2111,14 +2228,16 @@ function bindEvents(): void {
       const pasteEl = document.getElementById('emailPasteInput') as HTMLTextAreaElement | null;
       const sample = SAMPLE_EMAILS[key] || '';
       if (pasteEl) pasteEl.value = sample;
-      state.scannedCandidates = parseEmailText(
-        sample,
-        'Sample E-Ticket',
-        state.flights,
-        AIRPORTS,
-        AIRLINES,
-        state.todayIso,
-        state.passengerFilter
+      state.scannedCandidates = prepareScanCandidates(
+        parseEmailText(
+          sample,
+          'Sample E-Ticket',
+          state.flights,
+          AIRPORTS,
+          AIRLINES,
+          state.todayIso,
+          state.passengerFilter
+        )
       );
       renderScanResults();
       showToast('Sample email scanned');
@@ -2128,14 +2247,16 @@ function bindEvents(): void {
   document.getElementById('parseEmailBtn')?.addEventListener('click', () => {
     const pasteEl = document.getElementById('emailPasteInput') as HTMLTextAreaElement | null;
     const text = pasteEl?.value || '';
-    const found = parseEmailText(
-      text,
-      'Pasted Email',
-      state.flights,
-      AIRPORTS,
-      AIRLINES,
-      state.todayIso,
-      state.passengerFilter
+    const found = prepareScanCandidates(
+      parseEmailText(
+        text,
+        'Pasted Email',
+        state.flights,
+        AIRPORTS,
+        AIRLINES,
+        state.todayIso,
+        state.passengerFilter
+      )
     );
     state.scannedCandidates = found;
     renderScanResults();
@@ -2193,13 +2314,54 @@ function bindEvents(): void {
         // skip unreadable file
       }
     }
-    state.scannedCandidates = results;
+    state.scannedCandidates = prepareScanCandidates(results);
     renderScanResults();
     showToast(`Scanned ${files.length} file${files.length > 1 ? 's' : ''}: ${results.length} flight(s) found`);
     input.value = '';
   });
 
+  document.getElementById('scanResultsList')?.addEventListener('input', (e) => {
+    const box = (e.target as HTMLElement).closest('.scan-ap-input') as HTMLInputElement | null;
+    if (!box) return;
+    const clean = box.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+    if (clean !== box.value) box.value = clean;
+  });
+
+  document.getElementById('scanResultsList')?.addEventListener('keydown', (e) => {
+    const box = (e.target as HTMLElement).closest('.scan-ap-input') as HTMLInputElement | null;
+    if (!box) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      box.blur();
+    } else if (e.key === 'Escape') {
+      const cand = state.scannedCandidates.find((x) => x.cid === box.getAttribute('data-scan-cid'));
+      if (cand) box.value = box.getAttribute('data-scan-ap') === 'from' ? cand.from : cand.to;
+      box.blur();
+    }
+  });
+
   document.getElementById('scanResultsList')?.addEventListener('change', (e) => {
+    const box = (e.target as HTMLElement).closest('.scan-ap-input') as HTMLInputElement | null;
+    if (box) {
+      const cid = box.getAttribute('data-scan-cid') || '';
+      const field = box.getAttribute('data-scan-ap') === 'from' ? 'from' : 'to';
+      const cand = state.scannedCandidates.find((x) => x.cid === cid);
+      if (!cand) return;
+      const code = box.value.trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(code)) {
+        box.value = cand[field];
+        showToast('Type a 3-letter airport code, e.g. BLR');
+        return;
+      }
+      if (code === cand[field]) return;
+      editScannedAirports(
+        field === 'from' ? { kind: 'set', from: code } : { kind: 'set', to: code },
+        new Set([cid]),
+        true
+      );
+      rerenderScanResultsKeepingFocus();
+      return;
+    }
     const cb = (e.target as HTMLElement).closest('.scan-check') as HTMLInputElement | null;
     if (!cb) return;
     const cid = cb.getAttribute('data-scan-cid');
@@ -2226,6 +2388,84 @@ function bindEvents(): void {
     renderScanResults();
   });
 
+  const bulkInput = (id: string) => document.getElementById(id) as HTMLInputElement | null;
+  const selectedScanCids = () =>
+    new Set(state.scannedCandidates.filter((c) => c.selected).map((c) => c.cid));
+
+  document.getElementById('bulkSetRouteBtn')?.addEventListener('click', () => {
+    const fromEl = bulkInput('bulkFromInput');
+    const toEl = bulkInput('bulkToInput');
+    const rawFrom = fromEl?.value.trim() || '';
+    const rawTo = toEl?.value.trim() || '';
+    if (!rawFrom && !rawTo) {
+      showToast('Type the new From and/or To airport first');
+      return;
+    }
+    const from = resolveAirportInput(rawFrom, AIRPORTS);
+    const to = resolveAirportInput(rawTo, AIRPORTS);
+    if ((rawFrom && !from) || (rawTo && !to)) {
+      showToast(`Couldn't find airport "${rawFrom && !from ? rawFrom : rawTo}". Type its 3-letter code.`);
+      return;
+    }
+    const targets = selectedScanCids();
+    if (targets.size === 0) {
+      showToast('Tick the flights to change first');
+      return;
+    }
+    const changed = editScannedAirports({ kind: 'set', from: from || undefined, to: to || undefined }, targets);
+    if (changed > 0) {
+      if (fromEl) fromEl.value = '';
+      if (toEl) toEl.value = '';
+    }
+    renderScanResults();
+  });
+
+  document.getElementById('bulkSwapRouteBtn')?.addEventListener('click', () => {
+    const targets = selectedScanCids();
+    if (targets.size === 0) {
+      showToast('Tick the flights to change first');
+      return;
+    }
+    editScannedAirports({ kind: 'swap' }, targets);
+    renderScanResults();
+  });
+
+  document.getElementById('bulkReplaceFindInput')?.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement;
+    const clean = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+    if (clean !== el.value) el.value = clean;
+  });
+
+  document.getElementById('bulkReplaceCodeBtn')?.addEventListener('click', () => {
+    const findEl = bulkInput('bulkReplaceFindInput');
+    const withEl = bulkInput('bulkReplaceWithInput');
+    const find = (findEl?.value || '').trim().toUpperCase();
+    const rawWith = withEl?.value.trim() || '';
+    if (!/^[A-Z]{3}$/.test(find)) {
+      showToast('Type the wrong 3-letter code to replace');
+      return;
+    }
+    const replaceWith = resolveAirportInput(rawWith, AIRPORTS);
+    if (!replaceWith) {
+      showToast(rawWith ? `Couldn't find airport "${rawWith}". Type its 3-letter code.` : 'Type the right airport code');
+      return;
+    }
+    if (replaceWith === find) {
+      showToast('The new code is the same as the old one');
+      return;
+    }
+    if (!state.scannedCandidates.some((c) => c.from === find || c.to === find)) {
+      showToast(`No listed flight uses ${find}`);
+      return;
+    }
+    const changed = editScannedAirports({ kind: 'replace', find, replaceWith }, null);
+    if (changed > 0) {
+      if (findEl) findEl.value = '';
+      if (withEl) withEl.value = '';
+    }
+    renderScanResults();
+  });
+
   document.getElementById('importScannedBtn')?.addEventListener('click', () => {
     const toImport = state.scannedCandidates.filter((c) => c.selected);
     if (!toImport.length) {
@@ -2233,6 +2473,12 @@ function bindEvents(): void {
       return;
     }
     const importedIds = new Set(toImport.map((c) => c.cid));
+    if (toImport.some((c) => c.originalRoute)) {
+      writeLocalJson(
+        STORAGE_KEYS.AIRPORT_CORRECTIONS,
+        rememberAirportCorrections(loadAirportCorrections(), toImport)
+      );
+    }
     toImport.forEach((c) => applyScannedCandidate(c, true));
     state.scannedCandidates = state.scannedCandidates.filter((c) => !importedIds.has(c.cid));
     if (state.scannedCandidates.length === 0) {

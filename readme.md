@@ -29,6 +29,8 @@ Every matching email is read in full (HTML with attributes intact, plain text, P
 
 **No hallucinations:** text-derived flights need a flight number with context (a "Flight" label, the airline named in the email, or a route on the same line), a route, a travel date and a PNR; promotions, trains, buses, hotels and aircraft types are rejected. Real-but-unusual flights (codeshares, fifth-freedom routes, airlines outside the verified list, inferred years) are **listed for review instead of being dropped or auto-imported**. Flights from airline data, boarding passes, or ones you import yourself are marked verified and are never removed by the automatic clean-up.
 
+**Fixing airport codes before import:** tap a From or To code on any detected flight to correct it, or open **Fix airport codes in bulk** to set the route of all ticked flights (type a code or a city), swap From and To, or replace one wrong code in every listed flight. Unknown codes are accepted but flagged. When you import a corrected flight the fix is remembered, so the next scan of the same email shows it as already logged instead of offering the wrong route again.
+
 **Gmail search & caching:** built-in flight phrases are always searched and airline names only *add* matches, so mail from any airline or agency is found; there is no message cap. Results are cached per message and per parser version, so incremental scans replay earlier finds (nothing is silently skipped) and parser upgrades automatically re-read old mail. Optionally back up/restore your log privately to Google Drive `appDataFolder`.
 
 ---

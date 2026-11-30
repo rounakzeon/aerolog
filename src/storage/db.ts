@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   PASSENGER_FILTER: 'aerolog_s24_passenger_filter_v1',
   SEEDED: 'aerolog_s24_seeded_v1',
   DISMISSED_DUPLICATES: 'aerolog_s24_dismissed_dups_v1',
+  AIRPORT_CORRECTIONS: 'aerolog_s24_airport_corrections_v1',
   OURAIRPORTS_CACHE: 'ourairports_v2',
   OPENFLIGHTS_CATALOG_CACHE: 'openflights_catalog_v1'
 } as const;

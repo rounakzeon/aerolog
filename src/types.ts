@@ -111,6 +111,8 @@ export interface ScannedCandidate {
   passengerMatchStatus?: PassengerMatchStatus;
   evidence: ScanEvidence;
   reviewReasons?: ScanReviewReason[];
+  /** Route as read from the email, set once the user changes the airport codes by hand */
+  originalRoute?: { from: string; to: string };
   selected: boolean;
 }
 
