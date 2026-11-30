@@ -1,0 +1,237 @@
+diff --git a/index.html b/index.html
+index 6fd029b..a20cc8c 100644
+--- a/index.html
++++ b/index.html
+@@ -416,6 +416,54 @@
+             </ol>
+           </div>
+ 
++          <!-- Scan Keywords Manager (Add / Delete keywords scanned in Gmail) -->
++          <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
++            <div class="flex items-center justify-between gap-2">
++              <div>
++                <div class="text-xs font-semibold text-white flex items-center gap-1.5">
++                  <i data-lucide="tags" class="h-3.5 w-3.5 text-sky-400"></i>
++                  <span>Scan Keywords</span>
++                  <span id="keywordCountBadge" class="rounded-md bg-sky-500/15 px-1.5 py-0.5 font-mono-code text-[10px] font-semibold text-sky-300">0</span>
++                </div>
++                <p class="text-[11px] text-slate-400">Gmail scans emails matching at least one Ticket keyword + one Airline/OTA keyword.</p>
++              </div>
++              <button id="resetKeywordsBtn" type="button" class="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[10px] font-semibold text-slate-300 hover:border-sky-500/50 hover:text-white active:scale-95">Reset Defaults</button>
++            </div>
++
++            <!-- Add New Keyword Row -->
++            <div class="flex flex-col gap-2 sm:flex-row">
++              <select id="newKeywordGroup" aria-label="Keyword category" class="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none">
++                <option value="airlines">Airline / Booking Site</option>
++                <option value="tickets">Ticket / Subject Term</option>
++              </select>
++              <div class="flex flex-1 gap-1.5">
++                <input id="newKeywordInput" type="text" placeholder="Add keyword (e.g. Ixigo, EaseMyTrip, AirAsia)..." class="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none" />
++                <button id="addKeywordBtn" type="button" class="shrink-0 inline-flex items-center gap-1 rounded-xl bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-400 active:scale-95">
++                  <i data-lucide="plus" class="h-3.5 w-3.5"></i>
++                  <span>Add</span>
++                </button>
++              </div>
++            </div>
++
++            <!-- Ticket Keywords Chips -->
++            <div class="space-y-1">
++              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Ticket &amp; Confirmation Terms</div>
++              <div id="ticketKeywordsList" class="flex flex-wrap gap-1.5"></div>
++            </div>
++
++            <!-- Airline / Booking Site Keywords Chips -->
++            <div class="space-y-1">
++              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Airlines &amp; Booking Sites</div>
++              <div id="airlineKeywordsList" class="flex flex-wrap gap-1.5"></div>
++            </div>
++
++            <!-- Live Gmail Query Preview -->
++            <div class="rounded-lg border border-slate-800/90 bg-slate-950/85 p-2">
++              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">Active Gmail Scan Query</div>
++              <code id="activeQueryPreview" class="block break-words font-mono-code text-[10px] leading-relaxed text-sky-300/90"></code>
++            </div>
++          </div>
++
+           <!-- Auto-Log Switch -->
+           <label class="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 cursor-pointer">
+             <div>
+@@ -705,7 +753,11 @@
+       const STORAGE_KEY = 'aerolog_s24_flights_v1';
+       const ACCOUNTS_KEY = 'aerolog_s24_accounts_v1';
+       const CLIENT_ID_KEY = 'aerolog_s24_google_client_id';
+-      const GMAIL_FLIGHT_QUERY = '("e-ticket" OR "itinerary" OR "boarding pass" OR "PNR" OR "flight confirmation") (IndiGo OR "Air India" OR Akasa OR SpiceJet OR Vistara OR MakeMyTrip OR Yatra OR Cleartrip OR Goibibo OR Emirates OR Singapore OR Lufthansa OR Qatar OR Etihad OR Malaysia OR Thai OR "British Airways" OR "Virgin Atlantic")';
++      const KEYWORDS_KEY = 'aerolog_s24_scan_keywords_v1';
++      const DEFAULT_SCAN_KEYWORDS = {
++        tickets: ['e-ticket', 'itinerary', 'boarding pass', 'PNR', 'flight confirmation'],
++        airlines: ['IndiGo', 'Air India', 'Akasa', 'SpiceJet', 'Vistara', 'MakeMyTrip', 'Yatra', 'Cleartrip', 'Goibibo', 'Emirates', 'Singapore', 'Lufthansa', 'Qatar', 'Etihad', 'Malaysia', 'Thai', 'British Airways', 'Virgin Atlantic']
++      };
+ 
+       // =========================================================================
+       // 1. VERIFIED AIRPORT COORDINATES (33 Airports — tool-verified decimal deg)
+@@ -886,6 +938,7 @@
+         scannedCandidates: [],
+         connectedAccounts: loadAccounts(),
+         googleClientId: loadClientId(),
++        scanKeywords: loadScanKeywords(),
+         worldFeatures: null,
+         replayTimer: null
+       };
+@@ -913,6 +966,41 @@
+         try { localStorage.setItem(CLIENT_ID_KEY, val); } catch (e) {}
+       }
+ 
++      function loadScanKeywords() {
++        try {
++          const raw = localStorage.getItem(KEYWORDS_KEY);
++          if (raw) {
++            const parsed = JSON.parse(raw);
++            if (parsed && Array.isArray(parsed.tickets) && Array.isArray(parsed.airlines)) {
++              return { tickets: parsed.tickets, airlines: parsed.airlines };
++            }
++          }
++        } catch (e) {}
++        return {
++          tickets: DEFAULT_SCAN_KEYWORDS.tickets.slice(),
++          airlines: DEFAULT_SCAN_KEYWORDS.airlines.slice()
++        };
++      }
++
++      function saveScanKeywords() {
++        try { localStorage.setItem(KEYWORDS_KEY, JSON.stringify(state.scanKeywords)); } catch (e) {}
++      }
++
++      function formatGmailTerm(term) {
++        const clean = String(term || '').trim().replace(/"/g, '');
++        if (!clean) return '';
++        return /\s|-/.test(clean) ? `"${clean}"` : clean;
++      }
++
++      function buildGmailFlightQuery() {
++        const tTerms = state.scanKeywords.tickets.map(formatGmailTerm).filter(Boolean);
++        const aTerms = state.scanKeywords.airlines.map(formatGmailTerm).filter(Boolean);
++        const parts = [];
++        if (tTerms.length) parts.push(`(${tTerms.join(' OR ')})`);
++        if (aTerms.length) parts.push(`(${aTerms.join(' OR ')})`);
++        return parts.length ? parts.join(' ') : '("e-ticket" OR "PNR")';
++      }
++
+       function loadFlights() {
+         try {
+           const raw = localStorage.getItem(STORAGE_KEY);
+@@ -1833,6 +1921,52 @@ We have received flight ticket cancellation request for the above booking. Full
+         `).join('');
+       }
+ 
++      function renderScanKeywords() {
++        const tEl = document.getElementById('ticketKeywordsList');
++        const aEl = document.getElementById('airlineKeywordsList');
++        const badge = document.getElementById('keywordCountBadge');
++        const preview = document.getElementById('activeQueryPreview');
++        if (!tEl || !aEl) return;
++
++        const renderChip = (group, kw) => `
++          <span class="inline-flex items-center gap-1 rounded-lg border ${group === 'tickets' ? 'border-indigo-500/35 bg-indigo-500/15 text-indigo-200' : 'border-sky-500/35 bg-sky-500/15 text-sky-200'} px-2 py-1 text-[11px] font-medium">
++            <span>${escapeHtml(kw)}</span>
++            <button type="button" data-del-kw-group="${group}" data-del-kw-val="${escapeHtml(kw)}" aria-label="Remove ${escapeHtml(kw)}" class="ml-0.5 rounded px-1 text-slate-300 hover:bg-slate-800/80 hover:text-rose-300 leading-none">×</button>
++          </span>`;
++
++        tEl.innerHTML = state.scanKeywords.tickets.length
++          ? state.scanKeywords.tickets.map(kw => renderChip('tickets', kw)).join('')
++          : '<span class="text-[11px] text-slate-500 italic">No ticket keywords (will match any airline keyword)</span>';
++
++        aEl.innerHTML = state.scanKeywords.airlines.length
++          ? state.scanKeywords.airlines.map(kw => renderChip('airlines', kw)).join('')
++          : '<span class="text-[11px] text-slate-500 italic">No airline/OTA keywords (will match any ticket keyword)</span>';
++
++        const total = state.scanKeywords.tickets.length + state.scanKeywords.airlines.length;
++        if (badge) badge.textContent = String(total);
++        if (preview) preview.textContent = buildGmailFlightQuery();
++      }
++
++      function addScanKeyword() {
++        const input = document.getElementById('newKeywordInput');
++        const group = document.getElementById('newKeywordGroup').value === 'tickets' ? 'tickets' : 'airlines';
++        const val = input.value.trim().replace(/"/g, '');
++        if (!val) {
++          showToast('Enter a keyword to add');
++          return;
++        }
++        const exists = state.scanKeywords[group].some(k => k.toLowerCase() === val.toLowerCase());
++        if (exists) {
++          showToast(`"${val}" is already in your scan keywords`);
++          return;
++        }
++        state.scanKeywords[group].push(val);
++        saveScanKeywords();
++        renderScanKeywords();
++        input.value = '';
++        showToast(`Added "${val}" to scan keywords`);
++      }
++
+       function setScanProgress(visible, text = '', pct = 0) {
+         const box = document.getElementById('autoScanProgressBox');
+         if (!visible) {
+@@ -1930,7 +2064,7 @@ We have received flight ticket cancellation request for the above booking. Full
+ 
+           const rangeVal = document.getElementById('scanRangeSelect').value;
+           const dateFilter = rangeVal === '1y' ? ' newer_than:1y' : rangeVal === '3y' ? ' newer_than:3y' : '';
+-          const q = encodeURIComponent(GMAIL_FLIGHT_QUERY + dateFilter);
++          const q = encodeURIComponent(buildGmailFlightQuery() + dateFilter);
+ 
+           setScanProgress(true, `Searching ${email} for flight e-tickets...`, 22);
+           const listRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=40&q=${q}`, { headers });
+@@ -2265,6 +2399,35 @@ We have received flight ticket cancellation request for the above booking. Full
+         });
+         document.getElementById('connectGmailBtn').addEventListener('click', () => startGmailOAuthConnect(''));
+         document.getElementById('demoAutoScanBtn').addEventListener('click', runDemoAutoScan);
++        document.getElementById('addKeywordBtn').addEventListener('click', addScanKeyword);
++        document.getElementById('newKeywordInput').addEventListener('keydown', (e) => {
++          if (e.key === 'Enter') {
++            e.preventDefault();
++            addScanKeyword();
++          }
++        });
++        document.getElementById('resetKeywordsBtn').addEventListener('click', () => {
++          state.scanKeywords = {
++            tickets: DEFAULT_SCAN_KEYWORDS.tickets.slice(),
++            airlines: DEFAULT_SCAN_KEYWORDS.airlines.slice()
++          };
++          saveScanKeywords();
++          renderScanKeywords();
++          showToast('Scan keywords reset to defaults');
++        });
++        ['ticketKeywordsList', 'airlineKeywordsList'].forEach(listId => {
++          document.getElementById(listId).addEventListener('click', (e) => {
++            const btn = e.target.closest('[data-del-kw-val]');
++            if (!btn) return;
++            const grp = btn.getAttribute('data-del-kw-group');
++            const val = btn.getAttribute('data-del-kw-val');
++            if (!state.scanKeywords[grp]) return;
++            state.scanKeywords[grp] = state.scanKeywords[grp].filter(k => k !== val);
++            saveScanKeywords();
++            renderScanKeywords();
++            showToast(`Removed "${val}" from scan keywords`);
++          });
++        });
+         document.getElementById('connectedAccountsList').addEventListener('click', (e) => {
+           const rescan = e.target.closest('[data-rescan-account]');
+           if (rescan) {
+@@ -2283,7 +2446,7 @@ We have received flight ticket cancellation request for the above booking. Full
+ 
+         // Email Scanner Controls
+         document.getElementById('copyGmailQueryBtn').addEventListener('click', () => {
+-          const query = '("e-ticket" OR "itinerary" OR "PNR" OR "boarding pass") (IndiGo OR "Air India" OR Akasa OR SpiceJet OR MakeMyTrip OR Yatra OR Cleartrip)';
++          const query = buildGmailFlightQuery();
+           if (navigator.clipboard && navigator.clipboard.writeText) {
+             navigator.clipboard.writeText(query).then(() => showToast('Gmail search query copied!')).catch(() => fallbackCopy(query));
+           } else {
+@@ -2492,6 +2655,7 @@ We have received flight ticket cancellation request for the above booking. Full
+         renderFlightsList();
+         renderAirlinesChecklist();
+         renderConnectedAccounts();
++        renderScanKeywords();
+         initMap();
+         if ('serviceWorker' in navigator) {
+           navigator.serviceWorker.register('./sw.js').catch(() => {});
