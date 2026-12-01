@@ -129,6 +129,7 @@ import {
   hasLiveTokens,
   inAppBrowserName,
   isGoogleSignInConfigured,
+  preloadGoogleSignIn,
   requestGoogleAccess,
   revokeAllTokens,
   type GrantedToken
@@ -1393,7 +1394,6 @@ function renderHeaderAccountButton(): void {
   const btn = document.getElementById('accountBtn');
   if (!btn) return;
   const s = getSession();
-  btn.style.display = s || isGoogleSignInConfigured() ? '' : 'none';
   if (s) {
     btn.setAttribute('aria-label', `Account: ${s.email}`);
     btn.className =
@@ -1424,7 +1424,7 @@ function renderAccountSection(): void {
           <p class="text-xs text-slate-300">You're using AeroLog without an account. Sign in to find flights in Gmail automatically and keep your flights separate from anyone else using this device.</p>
           <button type="button" data-account-action="signin" class="${BTN_PRIMARY} w-full"><i data-lucide="log-in" class="h-4 w-4"></i><span>Continue with Google</span></button>
         </div>`
-      : `<div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs text-slate-400">Google sign-in isn't set up for this copy of AeroLog, so flights are saved on this device only.</div>`;
+      : `<div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs text-slate-400">Sign-up with Google isn't switched on for this site yet, so your flights are saved on this device only.</div>`;
     createIcons({ icons: APP_ICONS });
     return;
   }
@@ -1456,7 +1456,7 @@ function renderGmailConnectPanel(): void {
   if (!el) return;
   if (!isGoogleSignInConfigured()) {
     el.innerHTML =
-      '<div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">Gmail scanning isn\'t available on this copy of AeroLog. Upload .eml or PDF files below instead.</div>';
+      '<div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">Gmail scanning needs Google sign-in, which isn\'t switched on for this site yet. Upload .eml or PDF files below instead.</div>';
     return;
   }
   const s = getSession();
@@ -1527,14 +1527,17 @@ function showGate(step: GateStep, busyText = 'Signing you in…'): void {
   if (step === 'welcome') {
     resetButton('googleSignInBtn');
     const configured = isGoogleSignInConfigured();
-    const googleBtn = document.getElementById('googleSignInBtn');
-    // inline style: the button's display utility would otherwise win over `hidden`
-    if (googleBtn) googleBtn.style.display = configured ? '' : 'none';
+    // the sign-up button is always shown; it is only greyed out while Google sign-in is off
+    const googleBtn = document.getElementById('googleSignInBtn') as HTMLButtonElement | null;
+    if (googleBtn) {
+      googleBtn.disabled = !configured;
+      googleBtn.classList.toggle('!cursor-not-allowed', !configured);
+    }
     const inApp = inAppBrowserName();
     if (!configured) {
       setNote(
         'authGateNote',
-        'Google sign-in isn\'t set up for this copy of AeroLog yet. You can still use it without an account; your flights are saved on this device.'
+        'Sign-up with Google isn\'t switched on for this site yet (the site owner still needs to add a Google Client ID). Until then you can use AeroLog without an account; your flights are saved on this device.'
       );
     } else if (inApp) {
       setNote(
@@ -1544,8 +1547,6 @@ function showGate(step: GateStep, busyText = 'Signing you in…'): void {
     } else if (wasHidden) {
       setNote('authGateNote', null);
     }
-    const guest = document.getElementById('continueGuestBtn');
-    if (guest) guest.textContent = configured ? 'Use without an account' : 'Continue';
   }
   if (step === 'gmail') {
     resetButton('allowGmailBtn');
@@ -1823,7 +1824,7 @@ function driveSync(mode: 'backup' | 'restore'): void {
     return;
   }
   if (!isGoogleSignInConfigured()) {
-    showToast('Google sign-in isn’t set up for this copy of AeroLog');
+    showToast('Sign-in with Google isn’t switched on for this site yet');
     return;
   }
   requestGoogleAccess({
@@ -1978,6 +1979,7 @@ function bindAccountEvents(): void {
 /** Startup: finish a sign-in that came back through a full-page redirect, else show what's needed. */
 async function initAccount(): Promise<void> {
   removeLegacyClientId();
+  preloadGoogleSignIn();
   renderAccountUi();
   let pendingReply = false;
   try {

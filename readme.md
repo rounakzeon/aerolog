@@ -11,9 +11,9 @@ Designed with an OLED dark-mode cockpit interface and thumb-friendly bottom navi
 ### Sign Up / Sign In with Google
 - **One button for everyone:** first launch shows **Continue with Google**. New users get an account, returning users are signed in; nobody types a client ID or creates a Google Cloud project. **Use without an account** keeps everything on the device.
 - **Gmail only with permission:** sign-in asks Google for name and email only. New accounts then see one screen, *Find your flights in Gmail?*, and **Allow & find my flights** asks Google for read-only Gmail access and starts the scan straight away. **Not now** skips it; it can be turned on later.
-- **Works on Android, iOS and any browser:** a popup on desktop browsers; a full-page redirect on phones, tablets and installed home-screen apps (iOS and Android), so it is never blocked. Built-in browsers of apps such as Instagram, which Google refuses, are detected and the user is told to open AeroLog in Safari or Chrome.
+- **Works on Android, iOS and any browser:** Google's own sign-in popup in every browser tab (desktop and mobile), and a full-page redirect in installed home-screen apps (iOS and Android), where popups can't return. If the popup is blocked or Google's script can't load, the app falls back to its own popup or redirect. Built-in browsers of apps such as Instagram, which Google refuses, are detected and the user is told to open AeroLog in Safari or Chrome.
 - **Separate data per account:** each Google account's flights and settings are stored apart on the device. Signing out hides them (they return on the next sign-in) and can also delete them. Flights saved before signing up are kept and become the new account's.
-- **Secure by design:** no client secret and no server. Every reply from Google must carry the random `state` this device created (anti-CSRF; replies are single-use and expire), every token is checked with Google so it was issued to this app, tokens are never written to `localStorage` (only this browser tab holds them, and they expire within an hour), the token is removed from the address bar immediately, and sign-out revokes the app's access with Google. The page loads no third-party scripts and has a strict Content Security Policy.
+- **Secure by design:** no client secret and no server. Every reply from Google must carry the random `state` this device created (anti-CSRF; replies are single-use and expire), every token is checked with Google so it was issued to this app, tokens are never written to `localStorage` (only this browser tab holds them, and they expire within an hour), the token is removed from the address bar immediately, and sign-out revokes the app's access with Google. The only third-party script is Google's own sign-in library, and a strict Content Security Policy allows nothing else.
 
 ### 1. Interactive World Flight Map & PNG Share Cards
 - **Offline Bundled Atlas Geometry:** Uses D3 v7, TopoJSON Client, and bundled `world-atlas` (`110m` default + lazy `50m` high-detail coastlines on zoom `> 2.5x`) with accurate ISO-3166 numeric + country-name highlighting.
@@ -63,12 +63,12 @@ scripts/setup-google-signin.sh --project <your-gcp-project-id>
 ```
 Or by hand:
 1. In [Google Cloud Console](https://console.cloud.google.com/), enable the **Gmail API** and **Google Drive API** (`gcloud services enable gmail.googleapis.com drive.googleapis.com`).
-2. Create an OAuth client of type **Web application** with
-   - **Authorized JavaScript origins:** `https://<your-github-username>.github.io`
-   - **Authorized redirect URIs:** `https://<your-github-username>.github.io/<your-repo-name>/oauth-callback.html`
+2. Create an OAuth client of type **Web application** (or reuse one) with
+   - **Authorized JavaScript origins:** `https://<your-github-username>.github.io`, which is all that browser sign-in needs (Google's own popup)
+   - **Authorized redirect URIs:** `https://<your-github-username>.github.io/<your-repo-name>/oauth-callback.html`, used by the installed home-screen app (iOS/Android), where popups can't return
    (Google has no API for creating OAuth web clients, so this one step is manual.)
 3. In **Google Auth platform → Data access**, add `…/auth/gmail.readonly` and `…/auth/drive.appdata`; in **Audience**, set the app to **In production**.
-4. In GitHub **Settings → Secrets and variables → Actions → Variables**, add `GOOGLE_CLIENT_ID` = your client ID, then re-run the deploy workflow.
+4. Give the build the client ID, either as the GitHub repository variable `GOOGLE_CLIENT_ID` (**Settings → Secrets and variables → Actions → Variables**) or as `VITE_GOOGLE_CLIENT_ID=<client id>` in a committed `.env.production`. The ID is public (Google shows it in every sign-in URL), so either is safe. Then re-run the deploy workflow.
 
 For `npm run dev`, put `VITE_GOOGLE_CLIENT_ID=<client id>` in `.env.local` and add `http://localhost:3000` and `http://localhost:3000/oauth-callback.html` to the same client.
 

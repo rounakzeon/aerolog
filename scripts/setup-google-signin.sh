@@ -59,8 +59,8 @@ ORIGIN="$(printf '%s' "$SITE_URL" | sed -E 's#^(https?://[^/]+).*#\1#')"
 REDIRECT="${SITE_URL}oauth-callback.html"
 
 bold "Values for Google Cloud Console"
-echo "  Authorized JavaScript origins:  $ORIGIN"
-echo "  Authorized redirect URIs:       $REDIRECT"
+echo "  Authorized JavaScript origins:  $ORIGIN      (required: sign-in in every browser)"
+echo "  Authorized redirect URIs:       $REDIRECT  (for sign-in from the installed home-screen app)"
 echo "  (for local development also add http://localhost:3000 and http://localhost:3000/oauth-callback.html)"
 echo
 
@@ -82,7 +82,7 @@ if [ -z "$CLIENT_ID" ]; then
   bold "Create the OAuth client (one time)"
   echo "  1. Open $CONSOLE"
   echo "  2. Application type: Web application. Name: AeroLog."
-  echo "  3. Paste the two values above, then Create."
+  echo "  3. Paste the two values above, then Create. (An existing client works too: just add them.)"
   echo "  4. In Google Auth platform -> Data access, add the scopes"
   echo "     .../auth/gmail.readonly and .../auth/drive.appdata."
   echo "  5. In Audience, set Publishing status to In production so anyone can sign in."

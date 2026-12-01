@@ -103,21 +103,17 @@ test('scope checks accept Google’s short and long names', () => {
   assert.equal(hasScope(granted, SCOPES.driveAppData), false);
 });
 
-test('popups on desktop browsers, full-page redirect on phones, tablets and installed apps', () => {
-  const desktop = { standalone: false, maxTouchPoints: 0, coarsePointer: false };
-  assert.equal(chooseFlowMode({ ...desktop, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0' }), 'popup');
-  assert.equal(chooseFlowMode({ ...desktop, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605.1.15' }), 'popup');
-  assert.equal(chooseFlowMode({ ...desktop, standalone: true, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131' }), 'redirect');
-  assert.equal(
-    chooseFlowMode({ ...desktop, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1' }),
-    'redirect'
-  );
-  assert.equal(chooseFlowMode({ ...desktop, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131 Mobile Safari/537.36' }), 'redirect');
-  // iPadOS pretends to be a Mac
-  assert.equal(
-    chooseFlowMode({ standalone: false, maxTouchPoints: 5, coarsePointer: true, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15' }),
-    'redirect'
-  );
+test('browser tabs use a popup on every platform; installed home-screen apps use a redirect', () => {
+  const env = { standalone: false, maxTouchPoints: 0, coarsePointer: false };
+  const uas = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/131 Mobile Safari/537.36'
+  ];
+  for (const userAgent of uas) {
+    assert.equal(chooseFlowMode({ ...env, userAgent }), 'popup', userAgent);
+    assert.equal(chooseFlowMode({ ...env, userAgent, standalone: true }), 'redirect', userAgent);
+  }
 });
 
 test('apps’ built-in browsers are detected so the user can switch to a real browser', () => {

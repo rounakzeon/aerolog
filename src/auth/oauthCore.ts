@@ -140,17 +140,12 @@ export interface FlowEnvironment {
 }
 
 /**
- * Popups are used only on desktop browsers. Installed apps (iOS and Android home-screen PWAs) and
- * phones/tablets use a full-page redirect, which works on every platform and is never blocked.
+ * Browser tabs (desktop, Android, iOS) use a popup: Google's own sign-in window, which opens as a
+ * new tab on phones and returns to the app. Installed home-screen apps (iOS and Android PWAs)
+ * cannot get a popup's result back, so they use a full-page redirect.
  */
 export function chooseFlowMode(env: FlowEnvironment): FlowMode {
-  if (env.standalone) return 'redirect';
-  const ua = env.userAgent || '';
-  if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle|Opera Mini|IEMobile/i.test(ua)) return 'redirect';
-  // iPadOS reports a Mac user agent; touch support gives it away
-  if (/Macintosh/i.test(ua) && env.maxTouchPoints > 1) return 'redirect';
-  if (env.coarsePointer && env.maxTouchPoints > 0) return 'redirect';
-  return 'popup';
+  return env.standalone ? 'redirect' : 'popup';
 }
 
 /**

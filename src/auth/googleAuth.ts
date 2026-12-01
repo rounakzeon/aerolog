@@ -1,6 +1,6 @@
 /**
- * Browser side of Google sign-in: opens Google (popup on desktop, full-page redirect on phones,
- * tablets and installed apps), receives the reply from oauth-callback.html and checks it.
+ * Browser side of Google sign-in: opens Google (Google's own popup in browsers, a full-page
+ * redirect in installed home-screen apps), receives the reply, and checks it.
  *
  * Access tokens are short-lived (1 hour) and kept for this browser tab only (sessionStorage), never
  * in localStorage: they survive the page reloads of a redirect sign-in, so sign-out can revoke
@@ -214,6 +214,67 @@ async function finishResponse(hash: string, search: string, expected?: string): 
   return { intent: pending.intent, loginHint: pending.loginHint || '', token };
 }
 
+// ---------------------------------------------------------------- Google's sign-in library
+
+/**
+ * Google Identity Services (accounts.google.com/gsi/client) runs Google's own popup in every
+ * browser, desktop and mobile. It needs only the site's address under "Authorized JavaScript
+ * origins" on the OAuth client, so it works with the simplest client setup. Installed home-screen
+ * apps, where popups cannot hand a result back, use the full-page redirect instead.
+ */
+interface GisTokenResponse {
+  access_token?: string;
+  expires_in?: number | string;
+  scope?: string;
+  state?: string;
+  error?: string;
+}
+
+interface GisTokenClient {
+  requestAccessToken(): void;
+}
+
+interface GisOAuth2 {
+  initTokenClient(cfg: {
+    client_id: string;
+    scope: string;
+    include_granted_scopes?: boolean;
+    prompt?: string;
+    login_hint?: string;
+    state?: string;
+    callback: (resp: GisTokenResponse) => void;
+    error_callback?: (err: { type?: string }) => void;
+  }): GisTokenClient;
+}
+
+declare global {
+  interface Window {
+    google?: { accounts?: { oauth2?: GisOAuth2 } };
+  }
+}
+
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+let gisLoading = false;
+
+/** Loads Google's library ahead of time: the popup must open inside the user's tap. */
+export function preloadGoogleSignIn(): void {
+  if (gisLoading || !isGoogleSignInConfigured() || window.google?.accounts?.oauth2) return;
+  gisLoading = true;
+  const script = document.createElement('script');
+  script.src = GIS_SRC;
+  script.async = true;
+  script.defer = true;
+  script.onerror = () => {
+    // blocked or offline: the app's own popup/redirect flow is used instead
+    gisLoading = false;
+  };
+  document.head.appendChild(script);
+}
+
+function gisOAuth2(): GisOAuth2 | null {
+  return window.google?.accounts?.oauth2 || null;
+}
+
 // ---------------------------------------------------------------- asking Google
 
 function openCenteredPopup(url: string): Window | null {
@@ -246,24 +307,70 @@ export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
     prompt: req.prompt
   });
 
+  const pendingFor = (mode: FlowMode) =>
+    savePending(localStorage, state, {
+      intent: req.intent,
+      mode,
+      scopes: [...req.scopes],
+      loginHint: req.loginHint ? req.loginHint.toLowerCase() : undefined,
+      createdAt: Date.now()
+    });
+  const goRedirect = () => {
+    pendingFor('redirect');
+    window.location.assign(url);
+    return new Promise<GrantedToken>(() => undefined);
+  };
+
   let mode = preferredFlowMode();
+  const gis = mode === 'popup' ? gisOAuth2() : null;
+  if (gis) {
+    return new Promise<GrantedToken>((resolve, reject) => {
+      let settled = false;
+      const client = gis.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: Array.from(new Set(req.scopes)).join(' '),
+        include_granted_scopes: true,
+        prompt: req.prompt ?? '',
+        login_hint: req.loginHint || undefined,
+        state,
+        callback: (resp) => {
+          if (settled) return;
+          settled = true;
+          if (resp.error || !resp.access_token) {
+            reject(new AuthError(resp.error || 'access_denied'));
+            return;
+          }
+          if (resp.state && resp.state !== state) {
+            reject(new AuthError('state_mismatch'));
+            return;
+          }
+          verifyToken(resp.access_token, (req.loginHint || '').toLowerCase()).then((t) => {
+            remember(t);
+            resolve(t);
+          }, reject);
+        },
+        error_callback: (err) => {
+          if (settled) return;
+          settled = true;
+          if (err?.type === 'popup_failed_to_open') {
+            // popup blocked: continue with a full-page redirect instead
+            void goRedirect();
+            return;
+          }
+          reject(new AuthError(err?.type === 'popup_closed' ? 'popup_closed' : 'unknown'));
+        }
+      });
+      client.requestAccessToken();
+    });
+  }
+
   let popup: Window | null = null;
   if (mode === 'popup') {
     popup = openCenteredPopup(url);
     if (!popup) mode = 'redirect';
   }
-  savePending(localStorage, state, {
-    intent: req.intent,
-    mode,
-    scopes: [...req.scopes],
-    loginHint: req.loginHint ? req.loginHint.toLowerCase() : undefined,
-    createdAt: Date.now()
-  });
-
-  if (mode === 'redirect') {
-    window.location.assign(url);
-    return new Promise<GrantedToken>(() => undefined);
-  }
+  if (mode === 'redirect') return goRedirect();
+  pendingFor('popup');
 
   return new Promise<GrantedToken>((resolve, reject) => {
     let settled = false;

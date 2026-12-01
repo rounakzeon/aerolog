@@ -42,13 +42,15 @@ jobs:
 
       - name: Build production PWA bundle
         env:
-          # The app's own Google OAuth Web client ID (public, not a secret). Set it once under
-          # Settings -> Secrets and variables -> Actions -> Variables -> GOOGLE_CLIENT_ID.
-          # Users never enter it; without it the app still works, minus Google sign-in.
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          # The app's own Google OAuth Web client ID (public, not a secret; users never enter it).
+          # Taken from the GOOGLE_CLIENT_ID repository variable if set (Settings -> Secrets and
+          # variables -> Actions -> Variables), otherwise from VITE_GOOGLE_CLIENT_ID in .env.production.
+          GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
-          if [ -z "$VITE_GOOGLE_CLIENT_ID" ]; then
-            echo "::warning title=Google sign-in is off::Set the GOOGLE_CLIENT_ID repository variable to turn on 'Continue with Google' and Gmail scanning. See readme: Google sign-in setup."
+          if [ -n "$GOOGLE_CLIENT_ID_VAR" ]; then
+            export VITE_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID_VAR"
+          elif ! grep -Eqs '^VITE_GOOGLE_CLIENT_ID=[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com' .env.production; then
+            echo "::warning title=Google sign-in is off::No Google Client ID: set the GOOGLE_CLIENT_ID repository variable or VITE_GOOGLE_CLIENT_ID in .env.production. See readme: Google sign-in setup."
           fi
           npm run build
 
