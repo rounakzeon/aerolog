@@ -10,6 +10,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  # to see GitHub's own "pages build and deployment" run for the same commit (see deploy job)
+  actions: read
 
 concurrency:
   group: pages
@@ -62,6 +64,31 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
+      # If Settings -> Pages -> Source is still "Deploy from a branch", GitHub also publishes the
+      # raw, unbuilt source on every push ("pages build and deployment"). Whichever deploy finishes
+      # last is what users get, and the raw source is a blank, unstyled page. So: try to switch the
+      # source to GitHub Actions, and otherwise wait for that build so this deploy always lands last.
+      - name: Make sure this build is the one that stays live
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh api -X PUT "repos/$REPO/pages" -f build_type=workflow >/dev/null 2>&1 || true
+          build_type="$(gh api "repos/$REPO/pages" --jq .build_type 2>/dev/null || echo unknown)"
+          echo "Pages source: $build_type"
+          if [ "$build_type" = "workflow" ]; then exit 0; fi
+          echo "::warning title=GitHub Pages source is 'Deploy from a branch'::GitHub also publishes the unbuilt source on every push. Switch Settings -> Pages -> Source to 'GitHub Actions' (one click). Until then this job waits for that build and deploys after it."
+          for i in $(seq 1 90); do
+            runs="$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=100" --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment") | .status]' 2>/dev/null || echo '[]')"
+            total="$(echo "$runs" | jq 'length')"
+            pending="$(echo "$runs" | jq '[.[] | select(. != "completed")] | length')"
+            if [ "$total" -gt 0 ] && [ "$pending" -eq 0 ]; then echo "Branch build finished; deploying after it."; exit 0; fi
+            if [ "$total" -eq 0 ] && [ "$i" -ge 9 ]; then echo "No branch build for this commit."; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::Timed out waiting for the branch build; deploying anyway."
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
