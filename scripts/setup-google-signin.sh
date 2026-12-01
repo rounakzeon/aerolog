@@ -63,6 +63,13 @@ echo "  Authorized JavaScript origins:  $ORIGIN      (required: sign-in in every
 echo "  Authorized redirect URIs:       $REDIRECT  (for sign-in from the installed home-screen app)"
 echo "  (for local development also add http://localhost:3000 and http://localhost:3000/oauth-callback.html)"
 echo
+bold "Values for Google Auth platform -> Branding"
+echo "  Application home page:     $SITE_URL"
+echo "  Privacy policy link:       ${SITE_URL}privacy.html"
+echo "  Terms of service link:     ${SITE_URL}terms.html"
+echo "  Authorized domain:         ${ORIGIN#https://}"
+echo "  (docs/publishing.md lists every step needed before anyone can sign in)"
+echo
 
 # ---------------------------------------------------------------- 2. APIs (optional)
 if [ -n "$PROJECT" ]; then

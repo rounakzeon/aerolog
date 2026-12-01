@@ -17,13 +17,20 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // keep fonts as files: the Content Security Policy allows fonts from this site only, not data: URLs
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
         // Google sends users back here after sign-in (must be an Authorized redirect URI)
-        oauthCallback: resolve(__dirname, 'oauth-callback.html')
+        oauthCallback: resolve(__dirname, 'oauth-callback.html'),
+        // public pages linked from the app and from Google's consent screen
+        privacy: resolve(__dirname, 'privacy.html'),
+        terms: resolve(__dirname, 'terms.html')
       }
-    }
+    },
+    // licences and notices of every bundled open-source package, linked from the Terms page
+    license: { fileName: 'third-party-licenses.txt' }
   },
   plugins: [
     tailwindcss(),
@@ -77,11 +84,12 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,mjs,woff2}'],
+        // fonts are cached the first time a page uses them (below), not all subsets up front
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,mjs}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,
-        // never answer the sign-in callback with the cached app page
-        navigateFallbackDenylist: [/oauth-callback/],
+        // never answer the sign-in callback or the legal pages with the cached app page
+        navigateFallbackDenylist: [/oauth-callback/, /privacy\.html/, /terms\.html/, /third-party-licenses/],
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
@@ -108,12 +116,12 @@ export default defineConfig({
             }
           },
           {
-            urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
+            urlPattern: ({ request, sameOrigin }) => sameOrigin && request.destination === 'font',
             handler: 'CacheFirst',
             options: {
               cacheName: 'aerolog-fonts-cache',
               expiration: {
-                maxEntries: 16,
+                maxEntries: 30,
                 maxAgeSeconds: 60 * 60 * 24 * 365
               },
               cacheableResponse: {

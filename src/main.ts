@@ -1,3 +1,6 @@
+// fonts ship with the app (no third-party font service)
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource-variable/jetbrains-mono/wght.css';
 import './style.css';
 import {
   AlertTriangle,
@@ -1445,6 +1448,10 @@ function renderAccountSection(): void {
         </div>
         <button type="button" data-account-action="${gmailOn ? 'scan' : 'allow-gmail'}" class="${gmailOn ? BTN_SECONDARY : BTN_PRIMARY} shrink-0 !py-2">${gmailOn ? 'Scan now' : 'Turn on'}</button>
       </div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-[11px] text-slate-400">
+        ${gmailOn ? '<button type="button" data-account-action="gmail-off" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Turn off Gmail access</button>' : ''}
+        <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Manage access in your Google Account</a>
+      </div>
       <button type="button" data-account-action="signout" class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 active:scale-95"><i data-lucide="log-out" class="h-4 w-4"></i><span>Sign out</span></button>
     </div>`;
   createIcons({ icons: APP_ICONS });
@@ -1722,6 +1729,20 @@ function skipGmail(): void {
   showToast('You can find flights in Gmail any time from Scan Email');
 }
 
+/** Withdraws Gmail permission: stops scanning and removes AeroLog's access at Google when this tab can. */
+async function turnOffGmail(): Promise<void> {
+  const removedAtGoogle = hasLiveTokens();
+  await revokeAllTokens();
+  updateSession({ gmail: 'declined' });
+  writeLocalString(STORAGE_KEYS.GMAIL_CHOICE, 'declined');
+  renderAccountUi();
+  showToast(
+    removedAtGoogle
+      ? 'Gmail access turned off and removed from your Google account'
+      : 'Gmail access turned off. To remove it at Google too, use “Manage access in your Google Account”.'
+  );
+}
+
 function continueAsGuest(): void {
   setGuest(true);
   hideGate();
@@ -1931,6 +1952,9 @@ function handleAccountAction(action: string | null): void {
       break;
     case 'scan-other':
       scanGmail('', true);
+      break;
+    case 'gmail-off':
+      void turnOffGmail();
       break;
     case 'signout':
       openSignOutModal();

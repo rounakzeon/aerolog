@@ -7,16 +7,13 @@
   <meta name="description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
   <meta property="og:title" content="AeroLog — Personal Flight & Airline Tracker" />
   <meta property="og:description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; worker-src 'self' blob:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; worker-src 'self' blob:;" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <title>AeroLog — Personal Flight &amp; Airline Tracker</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body class="bg-[#060913] text-slate-100 antialiased selection:bg-sky-500/30">
 
@@ -738,8 +735,15 @@
         </div>
 
         <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 text-[11px] text-slate-400">
-          <strong class="text-slate-300">Data Grounding Note:</strong> Active India airline roster reflects the 9 DGCA-verified scheduled passenger carriers. Global airport, airline, and aircraft catalogs sync in background from OurAirports &amp; OpenFlights with 14-day IndexedDB caching.
+          <strong class="text-slate-300">Data Grounding Note:</strong> Active India airline roster reflects the 9 DGCA-verified scheduled passenger carriers. Global airport, airline, and aircraft catalogs sync in background from OurAirports &amp; OpenFlights with 14-day IndexedDB caching. Airport data: <a href="https://ourairports.com/data/" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-white">OurAirports</a> (public domain). Contains information from <a href="https://openflights.org/data.html" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-white">OpenFlights</a>, made available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-white">ODbL</a>.
         </div>
+
+        <nav aria-label="About AeroLog" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-800 pt-4 text-[11px] text-slate-400">
+          <a href="./privacy.html" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Privacy Policy</a>
+          <a href="./terms.html" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Terms of Service</a>
+          <a href="./third-party-licenses.txt" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Licences</a>
+          <a href="https://github.com/rounakzeon/aerolog/issues" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Help &amp; feedback</a>
+        </nav>
       </div>
     </div>
   </div>
@@ -788,6 +792,7 @@
             <i data-lucide="lock" class="mt-0.5 h-3 w-3 shrink-0"></i>
             <span>Your flights are stored on this device. AeroLog has no server and never uploads your email.</span>
           </p>
+          <p class="mt-3 text-[11px] leading-relaxed text-slate-500">By continuing, you agree to AeroLog's <a href="./terms.html" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">Terms of Service</a> and <a href="./privacy.html" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">Privacy Policy</a>.</p>
         </section>
 
         <!-- Step 2 (new accounts): permission to scan Gmail -->
@@ -810,7 +815,7 @@
             <span>Allow &amp; find my flights</span>
           </button>
           <button id="skipGmailBtn" type="button" class="mt-3 h-11 w-full rounded-full text-sm font-semibold text-slate-400 transition hover:text-white">Not now</button>
-          <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500">Google will ask you to confirm. You can switch this off at any time in Settings.</p>
+          <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500">Google will ask you to confirm. You can turn this off at any time in Settings. <a href="./privacy.html#gmail" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">How AeroLog uses Gmail data</a></p>
           <div id="authGmailNote" role="alert" class="mt-4 hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100"></div>
         </section>
 

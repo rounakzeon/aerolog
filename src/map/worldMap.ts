@@ -343,7 +343,7 @@ export class WorldMapController {
             .attr('x', 0)
             .attr('y', 3.2)
             .attr('text-anchor', 'middle')
-            .attr('font-family', 'JetBrains Mono, monospace')
+            .attr('font-family', "'JetBrains Mono Variable', 'JetBrains Mono', monospace")
             .attr('font-size', '8.5px')
             .attr('font-weight', '700')
             .attr('fill', meta.textColor)
@@ -384,7 +384,7 @@ export class WorldMapController {
           .attr('class', 'airport-label')
           .attr('x', 4.6 / Math.pow(currentK, 0.68))
           .attr('y', -3.2 / Math.pow(currentK, 0.68))
-          .attr('font-family', 'JetBrains Mono, monospace')
+          .attr('font-family', "'JetBrains Mono Variable', 'JetBrains Mono', monospace")
           .attr('font-size', `${Math.max(3.0, 8.2 / Math.pow(currentK, 0.78))}px`)
           .attr('font-weight', '700')
           .attr('fill', '#e2e8f0')
@@ -519,13 +519,13 @@ export class WorldMapController {
       ctx.fillRect(0, 0, W, H);
 
       ctx.fillStyle = '#38bdf8';
-      ctx.font = '700 32px Inter, sans-serif';
+      ctx.font = '700 32px "Inter Variable", Inter, sans-serif';
       ctx.fillText('AEROLOG FLIGHT RADAR', 64, 118);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 62px Inter, sans-serif';
+      ctx.font = '800 62px "Inter Variable", Inter, sans-serif';
       ctx.fillText('Personal Flight Map', 64, 192);
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '500 26px Inter, sans-serif';
+      ctx.font = '500 26px "Inter Variable", Inter, sans-serif';
       ctx.fillText(`Updated ${formatDateShort(getTodayIso())}`, 64, 238);
 
       const mapY = 290;
@@ -540,7 +540,7 @@ export class WorldMapController {
       // Class colour key, so the shared image explains its route colours
       const shownCabins = new Set(this.getFilteredFlights().map((f) => normalizeCabin(f.cabin)));
       let keyX = 64;
-      ctx.font = '600 24px Inter, sans-serif';
+      ctx.font = '600 24px "Inter Variable", Inter, sans-serif';
       CABIN_CLASSES.filter((c) => shownCabins.has(c)).forEach((c) => {
         ctx.fillStyle = CABIN_COLORS[c];
         ctx.fillRect(keyX, mapY + mapH + 22, 34, 6);
@@ -569,13 +569,13 @@ export class WorldMapController {
         ctx.strokeStyle = 'rgba(148,163,184,0.22)';
         ctx.strokeRect(bx, by, 480, 215);
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 22px Inter, sans-serif';
+        ctx.font = '600 22px "Inter Variable", Inter, sans-serif';
         ctx.fillText(st[0], bx + 28, by + 56);
         ctx.fillStyle = '#ffffff';
         ctx.font = '700 54px monospace';
         ctx.fillText(st[1], bx + 28, by + 130);
         ctx.fillStyle = '#38bdf8';
-        ctx.font = '600 24px Inter, sans-serif';
+        ctx.font = '600 24px "Inter Variable", Inter, sans-serif';
         ctx.fillText(st[2], bx + 28, by + 178);
       });
 

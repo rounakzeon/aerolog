@@ -74,6 +74,8 @@ For `npm run dev`, put `VITE_GOOGLE_CLIENT_ID=<client id>` in `.env.local` and a
 
 **Google's rules for Gmail access:** sign-in itself (name and email) works for any Google account once the app is *In production*. Gmail read access is a *restricted* scope: until Google has verified the app (OAuth verification plus a yearly third-party security assessment), users see an "unverified app" warning before allowing Gmail and at most 100 accounts can grant it. While the app is in *Testing*, only the accounts listed as test users can sign in at all.
 
+**Publishing for everyone:** the app ships a public [Privacy Policy](privacy.html) (including Google's Limited Use disclosure) and [Terms of Service](terms.html), linked from the welcome screen, the Gmail permission screen and Settings, plus a generated `third-party-licenses.txt`. [`docs/publishing.md`](docs/publishing.md) lists the remaining one-time steps in Google Cloud Console and Search Console: Branding values, domain ownership, scope justifications and the demo video for Gmail verification. If you deploy your own copy, put your own name, addresses and contact in `privacy.html` and `terms.html`.
+
 ---
 
 ## Local Development & Verification

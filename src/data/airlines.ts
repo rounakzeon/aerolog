@@ -292,6 +292,6 @@ export function getAirlineSymbolSvg(code: string, airlines: Record<string, Airli
     <rect width="30" height="30" rx="7" fill="${a.color}"/>
     <rect x="0.75" y="0.75" width="28.5" height="28.5" rx="6.25" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
     ${motif}
-    <text x="15" y="25.5" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="700" font-size="8.2" fill="${a.textColor}">${escapeHtmlText(code)}</text>
+    <text x="15" y="25.5" text-anchor="middle" font-family="'JetBrains Mono Variable', 'JetBrains Mono', monospace" font-weight="700" font-size="8.2" fill="${a.textColor}">${escapeHtmlText(code)}</text>
   </svg>`;
 }
