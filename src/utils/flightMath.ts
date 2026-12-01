@@ -255,6 +255,13 @@ export function computeFlightStats(
   };
 }
 
+/**
+ * Older versions pre-filled new installs with starter flights whose IDs were "f_<yyyymmdd>_<flight>"
+ * and which had no PNR. Installs that still hold them keep them: they are marked as the user's own
+ * so the automatic junk clean-up (which removes unverified PNR-less flights) leaves them alone.
+ */
+const LEGACY_STARTER_ID = /^f_\d{8}_[a-z0-9]{2,10}$/i;
+
 export function validateFlightRecord(raw: unknown): FlightRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -275,7 +282,9 @@ export function validateFlightRecord(raw: unknown): FlightRecord | null {
   const source: FlightRecord['source'] =
     sourceRaw === 'baseline' || sourceRaw === 'manual' || sourceRaw === 'scan'
       ? sourceRaw
-      : undefined;
+      : LEGACY_STARTER_ID.test(String(obj.id || ''))
+        ? 'baseline'
+        : undefined;
 
   return {
     id: String(obj.id || `f_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),

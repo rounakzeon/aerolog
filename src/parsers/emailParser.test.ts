@@ -9,7 +9,7 @@ import {
 } from './emailParser';
 import { CURATED_AIRPORTS } from '../data/airports';
 import { CURATED_AIRLINES } from '../data/airlines';
-import { SAMPLE_EMAILS } from '../data/baseline';
+import { SAMPLE_EMAILS } from './sampleEmails.fixture';
 import type { FlightRecord } from '../types';
 
 test('Tier 1 JSON-LD parser extracts Schema.org FlightReservation details', () => {
@@ -232,7 +232,7 @@ test('Parser rejects flights missing PNR or with bogus routes, and extracts pare
     CURATED_AIRPORTS,
     CURATED_AIRLINES,
     '2026-11-30',
-    { enabled: true, keyword: 'Rounak' }
+    { enabled: true, keyword: 'Jordan' }
   );
   assert.equal(tableMismatch.length, 1);
   assert.equal(tableMismatch[0].passengerMatchStatus, 'mismatch');

@@ -7,14 +7,13 @@
   <meta name="description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
   <meta property="og:title" content="AeroLog — Personal Flight & Airline Tracker" />
   <meta property="og:description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self' blob:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; frame-src 'none'; object-src 'none'; base-uri 'self'; worker-src 'self' blob:;" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <title>AeroLog — Personal Flight &amp; Airline Tracker</title>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -31,7 +30,6 @@
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">AeroLog</h1>
-            <span class="rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-300 border border-sky-500/25">v2</span>
             <span id="offlineBadge" class="hidden items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/30">Offline</span>
           </div>
           <p class="truncate text-[11px] text-slate-400 leading-tight">Personal Flight Map &amp; Airline Radar</p>
@@ -47,7 +45,11 @@
           <i data-lucide="plus" class="h-4 w-4"></i>
           <span>Log Flight</span>
         </button>
-        <button id="openSettingsBtn" type="button" aria-label="Setup and Backup" class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition hover:border-sky-500/50 hover:text-white active:scale-95">
+        <button id="accountBtn" type="button" aria-label="Sign in" class="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2 text-xs font-semibold text-slate-200 transition hover:border-sky-500/50 hover:text-white active:scale-95">
+          <i data-lucide="log-in" class="h-4 w-4"></i>
+          <span class="hidden sm:inline">Sign in</span>
+        </button>
+        <button id="openSettingsBtn" type="button" aria-label="Settings and backup" class="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 text-slate-300 transition hover:border-sky-500/50 hover:text-white active:scale-95">
           <i data-lucide="sliders-horizontal" class="h-4 w-4"></i>
         </button>
       </div>
@@ -220,7 +222,7 @@
           </div>
         </div>
         <p class="text-[11px] text-slate-400">
-          Pre-loaded with a <strong class="text-slate-200">24-flight baseline log (2018–2025)</strong>. Exact duplicates are merged automatically; clicking <strong class="text-slate-200">Check Duplicates</strong> also removes hallucinated entries (missing PNR, invalid airline, or non-legit route).
+          Exact duplicates are merged automatically; <strong class="text-slate-200">Check Duplicates</strong> also removes junk entries (missing PNR, invalid airline, or a route the airline doesn't fly).
         </p>
       </div>
 
@@ -305,44 +307,43 @@
           <div>
             <h2 class="text-base font-bold text-white flex items-center gap-2">
               <i data-lucide="mail-check" class="h-4 w-4 text-sky-400"></i>
-              <span>Auto-Scan Connected Email Accounts</span>
+              <span>Find Flights in Gmail</span>
             </h2>
-            <p class="mt-0.5 text-xs text-slate-400">Connect any Gmail / Google Workspace account via read-only Google OAuth to automatically scan emails, attached PDFs, Schema.org reservations, and boarding passes.</p>
+            <p class="mt-0.5 text-xs text-slate-400">AeroLog reads booking confirmations, e-tickets, attached PDFs and boarding passes, read-only and on this device. Your email is never uploaded.</p>
           </div>
         </div>
+
+        <!-- Gmail connection status + main action (rendered from the signed-in account) -->
+        <div id="gmailConnectPanel" class="space-y-2"></div>
 
         <!-- Connected Accounts List -->
         <div id="connectedAccountsList" class="space-y-2"></div>
 
-        <!-- OAuth Client ID + Scan Window -->
-        <div class="rounded-xl border border-slate-800 bg-slate-950/75 p-3.5 space-y-3">
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div class="sm:col-span-2">
-              <label for="googleClientIdInput" class="mb-1 flex items-center justify-between text-[11px] font-semibold text-slate-300">
-                <span>Google OAuth Web Client ID (saved on device)</span>
-                <button id="toggleOauthHelpBtn" type="button" class="text-sky-400 hover:text-sky-300 underline">Setup Guide (2 min)</button>
-              </label>
-              <input id="googleClientIdInput" type="text" placeholder="1234567890-abc...apps.googleusercontent.com" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono-code text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none" />
-            </div>
-            <div>
-              <label for="scanRangeSelect" class="mb-1 block text-[11px] font-semibold text-slate-300">Scan Window</label>
-              <select id="scanRangeSelect" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none">
-                <option value="all" selected>All Time</option>
-                <option value="3y">Last 3 Years</option>
-                <option value="1y">Last 1 Year</option>
-              </select>
-            </div>
+        <!-- Live Scan Progress Bar -->
+        <div id="autoScanProgressBox" class="hidden rounded-xl border border-sky-500/30 bg-slate-900/95 p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span id="autoScanStatusText" class="min-w-0 font-semibold text-sky-300">Connecting to Gmail...</span>
+            <span id="autoScanCountText" class="shrink-0 font-mono-code text-[11px] text-slate-400">0%</span>
           </div>
+          <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div id="autoScanProgressBar" class="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300" style="width: 5%;"></div>
+          </div>
+        </div>
 
-          <!-- Collapsible Google Cloud OAuth Setup Guide -->
-          <div id="oauthHelpBox" class="hidden rounded-xl border border-sky-500/25 bg-sky-500/10 p-3 text-[11px] text-slate-200 space-y-1.5">
-            <p class="font-bold text-sky-300">One-Time Setup for Direct Auto-Scan on GitHub Pages (Free):</p>
-            <ol class="list-decimal pl-4 space-y-1 leading-relaxed text-slate-300">
-              <li>Host this repository on <strong class="text-white">GitHub Pages</strong> (already configured with relative paths and GitHub Actions workflow).</li>
-              <li>In <strong class="text-white">Google Cloud Console</strong> → enable <strong class="text-white">Gmail API</strong> (and optionally <strong class="text-white">Google Drive API</strong> for private AppData backup) → create an <strong class="text-white">OAuth 2.0 Web Client ID</strong>.</li>
-              <li>Add your GitHub Pages origin <span class="font-mono-code text-white">https://&lt;username&gt;.github.io</span> under <em>Authorized JavaScript origins</em> (domain only, no path).</li>
-              <li>Under <em>Google Auth platform → Audience → Test users</em>, add each Gmail address you want to scan, paste your Client ID above, and tap <strong class="text-white">Connect &amp; Auto-Scan Another Email ID</strong>.</li>
-            </ol>
+        <!-- Scan options -->
+        <details class="group rounded-xl border border-slate-800 bg-slate-950/75">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-3 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="sliders-horizontal" class="h-3.5 w-3.5 text-sky-400"></i>Scan options</span>
+            <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition group-open:rotate-180"></i>
+          </summary>
+        <div class="space-y-3 border-t border-slate-800/80 p-3.5">
+          <div>
+            <label for="scanRangeSelect" class="mb-1 block text-[11px] font-semibold text-slate-300">Scan Window</label>
+            <select id="scanRangeSelect" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-white focus:border-sky-500 focus:outline-none sm:w-60">
+              <option value="all" selected>All Time</option>
+              <option value="3y">Last 3 Years</option>
+              <option value="1y">Last 1 Year</option>
+            </select>
           </div>
 
           <!-- Scan Keywords Manager -->
@@ -425,34 +426,13 @@
               </label>
               <div>
                 <label for="passengerNameInput" class="sr-only">Passenger name keyword</label>
-                <input id="passengerNameInput" type="text" placeholder="Passenger name keyword (e.g. Rounak or Rounak Sen, comma-separated for multiple)..." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none" />
+                <input id="passengerNameInput" type="text" placeholder="Passenger name keyword (e.g. Alex or Alex Sharma, comma-separated for multiple)..." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none" />
               </div>
             </div>
           </div>
 
-          <!-- Primary Action Buttons -->
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <button id="connectGmailBtn" type="button" class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md shadow-sky-500/25 transition hover:bg-sky-400 active:scale-95">
-              <i data-lucide="user-plus" class="h-4 w-4"></i>
-              <span>Connect &amp; Auto-Scan Another Email ID</span>
-            </button>
-            <button id="demoAutoScanBtn" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 active:scale-95">
-              <i data-lucide="zap" class="h-3.5 w-3.5"></i>
-              <span>Test Auto-Scan Flow</span>
-            </button>
-          </div>
-
-          <!-- Live Scan Progress Bar -->
-          <div id="autoScanProgressBox" class="hidden rounded-xl border border-sky-500/30 bg-slate-900/95 p-3 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <span id="autoScanStatusText" class="font-semibold text-sky-300">Connecting to Gmail...</span>
-              <span id="autoScanCountText" class="font-mono-code text-[11px] text-slate-400">0%</span>
-            </div>
-            <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-              <div id="autoScanProgressBar" class="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300" style="width: 5%;"></div>
-            </div>
-          </div>
         </div>
+        </details>
       </div>
 
       <!-- Scan Results Card -->
@@ -540,13 +520,8 @@
           </div>
 
           <div>
-            <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="mb-1.5">
               <label for="emailPasteInput" class="text-xs font-semibold text-slate-300">Paste Confirmation / E-Ticket Email Text or BCBP</label>
-              <div class="flex flex-wrap gap-1.5">
-                <button type="button" data-sample="ai_upcoming" class="sample-email-btn rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-medium text-sky-300 hover:border-sky-500/50">Sample: Air India Upcoming</button>
-                <button type="button" data-sample="sq_upcoming" class="sample-email-btn rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-medium text-amber-300 hover:border-amber-500/50">Sample: Singapore Airlines</button>
-                <button type="button" data-sample="cancelled" class="sample-email-btn rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-medium text-rose-300 hover:border-rose-500/50">Sample: Cancelled Ticket</button>
-              </div>
             </div>
             <textarea id="emailPasteInput" rows="5" placeholder="Paste full e-ticket email text, Schema.org JSON-LD, or IATA BCBP string..." class="w-full rounded-xl border border-slate-700/80 bg-slate-950/90 p-3 font-mono-code text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"></textarea>
             <div class="mt-2.5 flex items-center gap-2">
@@ -702,13 +677,15 @@
   <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" class="fixed inset-0 z-50 hidden items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
     <div class="w-full max-w-md rounded-t-3xl border border-slate-700/80 bg-[#0d1323] p-5 shadow-2xl sm:rounded-3xl max-h-[90dvh] overflow-y-auto scrollbar-thin">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h2 id="settingsModalTitle" class="text-base font-bold text-white">PWA Setup, Sync &amp; Backup</h2>
-        <button id="closeSettingsModalBtn" type="button" aria-label="Close setup and backup dialog" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+        <h2 id="settingsModalTitle" class="text-base font-bold text-white">Account &amp; Settings</h2>
+        <button id="closeSettingsModalBtn" type="button" aria-label="Close settings" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
           <i data-lucide="x" class="h-5 w-5"></i>
         </button>
       </div>
 
       <div class="mt-4 space-y-4">
+        <section id="accountSection" aria-label="Your account" class="space-y-2"></section>
+
         <div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 text-xs text-slate-300 space-y-1.5">
           <p class="font-bold text-sky-300 flex items-center gap-1.5">
             <i data-lucide="smartphone" class="h-4 w-4"></i>
@@ -722,7 +699,8 @@
         </div>
 
         <div class="space-y-2">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Private Google Drive AppData Sync</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Private Google Drive Backup</h3>
+          <p class="text-[11px] text-slate-400">Saved in a hidden AeroLog folder in your Google Drive that only this app can see.</p>
           <div class="grid grid-cols-2 gap-2">
             <button id="driveBackupBtn" type="button" class="flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 py-2.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/25">
               <i data-lucide="cloud-upload" class="h-4 w-4"></i>
@@ -753,11 +731,6 @@
             <span>Clear Gmail Incremental Scan Cache</span>
           </button>
 
-          <button id="resetBaselineBtn" type="button" class="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 py-2.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20">
-            <i data-lucide="rotate-ccw" class="h-4 w-4"></i>
-            <span>Load 24-Flight Baseline Dataset</span>
-          </button>
-
           <button id="clearAllFlightsBtn" type="button" class="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20">
             <i data-lucide="trash-2" class="h-4 w-4"></i>
             <span>Clear All Flights (Start Fresh)</span>
@@ -785,6 +758,85 @@
         <li>Scroll down and tap <strong class="text-white">Add to Home Screen</strong>.</li>
         <li>Tap <strong class="text-white">Add</strong> to launch AeroLog full-screen offline.</li>
       </ol>
+    </div>
+  </div>
+
+  <!-- ================= WELCOME: SIGN UP / SIGN IN ================= -->
+  <div id="authGate" role="dialog" aria-modal="true" aria-labelledby="authGateTitle" class="fixed inset-0 z-[60] hidden overflow-y-auto bg-[#060913]">
+    <div class="flex min-h-full items-center justify-center px-5 py-10">
+      <div class="w-full max-w-sm">
+
+        <!-- Step 1: Continue with Google -->
+        <section id="authStepWelcome" class="text-center">
+          <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 shadow-lg shadow-sky-500/25">
+            <i data-lucide="plane" class="h-7 w-7 text-white"></i>
+          </div>
+          <h2 id="authGateTitle" tabindex="-1" class="mt-5 text-2xl font-bold tracking-tight text-white outline-none">Every flight you've taken, on one map</h2>
+          <p class="mt-2 text-sm leading-relaxed text-slate-400">Sign in with Google and AeroLog finds your past and upcoming flights in Gmail for you.</p>
+
+          <button id="googleSignInBtn" type="button" class="mt-7 inline-flex h-12 w-full items-center justify-center gap-3 rounded-full border border-[#747775] bg-white px-5 text-[15px] font-medium text-[#1f1f1f] shadow-sm transition hover:bg-slate-100 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70">
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+            <span id="googleSignInLabel">Continue with Google</span>
+          </button>
+          <p class="mt-2.5 text-[11px] text-slate-500">New to AeroLog? The same button creates your account.</p>
+
+          <div id="authGateNote" role="alert" class="mt-4 hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-left text-xs leading-relaxed text-amber-100"></div>
+
+          <button id="continueGuestBtn" type="button" class="mt-6 text-xs font-medium text-slate-400 underline decoration-slate-600 underline-offset-4 hover:text-white">Use without an account</button>
+
+          <p class="mt-8 flex items-start justify-center gap-1.5 text-[11px] leading-relaxed text-slate-500">
+            <i data-lucide="lock" class="mt-0.5 h-3 w-3 shrink-0"></i>
+            <span>Your flights are stored on this device. AeroLog has no server and never uploads your email.</span>
+          </p>
+        </section>
+
+        <!-- Step 2 (new accounts): permission to scan Gmail -->
+        <section id="authStepGmail" class="hidden">
+          <div class="flex items-center gap-3">
+            <span id="authGmailAvatar" class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-500/20 text-base font-bold text-sky-200"></span>
+            <div class="min-w-0">
+              <p id="authGmailHello" class="truncate text-sm font-semibold text-white">Welcome</p>
+              <p id="authGmailEmail" class="truncate text-xs text-slate-400"></p>
+            </div>
+          </div>
+          <h2 id="authGmailTitle" tabindex="-1" class="mt-6 text-xl font-bold tracking-tight text-white outline-none">Find your flights in Gmail?</h2>
+          <ul class="mt-4 space-y-3 text-sm text-slate-300">
+            <li class="flex gap-2.5"><i data-lucide="search" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Looks only for booking confirmations, e-tickets and boarding passes.</span></li>
+            <li class="flex gap-2.5"><i data-lucide="eye" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Read-only. AeroLog can't send, change or delete email.</span></li>
+            <li class="flex gap-2.5"><i data-lucide="smartphone" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Emails are read on this device and never uploaded anywhere.</span></li>
+          </ul>
+          <button id="allowGmailBtn" type="button" class="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-sky-500 px-5 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/25 transition hover:bg-sky-400 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70">
+            <i data-lucide="mail-check" class="h-4 w-4"></i>
+            <span>Allow &amp; find my flights</span>
+          </button>
+          <button id="skipGmailBtn" type="button" class="mt-3 h-11 w-full rounded-full text-sm font-semibold text-slate-400 transition hover:text-white">Not now</button>
+          <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500">Google will ask you to confirm. You can switch this off at any time in Settings.</p>
+          <div id="authGmailNote" role="alert" class="mt-4 hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100"></div>
+        </section>
+
+        <!-- Working… -->
+        <section id="authStepBusy" class="hidden text-center" aria-live="polite">
+          <span class="mx-auto block h-10 w-10 animate-spin rounded-full border-2 border-slate-700 border-t-sky-400"></span>
+          <p id="authBusyText" class="mt-4 text-sm text-slate-300">Signing you in…</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: SIGN OUT ================= -->
+  <div id="signOutModal" role="dialog" aria-modal="true" aria-labelledby="signOutTitle" class="fixed inset-0 z-[55] hidden items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div class="w-full max-w-sm rounded-t-3xl border border-slate-700/80 bg-[#0d1323] p-5 shadow-2xl sm:rounded-3xl">
+      <h2 id="signOutTitle" class="text-base font-bold text-white">Sign out of AeroLog?</h2>
+      <p id="signOutBody" class="mt-2 text-xs leading-relaxed text-slate-400">Your flights stay saved on this device for this account and come back when you sign in again. AeroLog's access to your Google account is removed.</p>
+      <label class="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+        <input id="signOutEraseToggle" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-950 text-rose-500 focus:ring-rose-500" />
+        <span class="text-xs text-slate-300">Also delete this account's flights and settings from this device</span>
+      </label>
+      <div class="mt-5 flex items-center gap-2">
+        <button id="confirmSignOutBtn" type="button" class="flex-1 rounded-xl bg-rose-500 py-3 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition hover:bg-rose-400 active:scale-95 disabled:opacity-60">Sign out</button>
+        <button id="cancelSignOutBtn" type="button" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-slate-300 hover:text-white">Cancel</button>
+      </div>
+      <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer" class="mt-4 inline-flex items-center gap-1 text-[11px] text-slate-500 underline underline-offset-2 hover:text-slate-300">Manage app access in your Google Account</a>
     </div>
   </div>
 

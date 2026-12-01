@@ -5,7 +5,6 @@ import {
   findAmbiguousDuplicateGroups,
   makePairKey
 } from './duplicateChecker';
-import { BASELINE_FLIGHTS } from '../data/baseline';
 import type { FlightRecord } from '../types';
 
 function makeFlight(overrides: Partial<FlightRecord> = {}): FlightRecord {
@@ -183,11 +182,4 @@ test('findAmbiguousDuplicateGroups respects dismissed pairs and ignores round-tr
     findAmbiguousDuplicateGroups([dupA, dupB], [makePairKey('d_1', 'd_2')]).length,
     0
   );
-});
-
-test('BASELINE_FLIGHTS contains zero exact or ambiguous duplicates', () => {
-  const dedup = autoRemoveExactDuplicates(BASELINE_FLIGHTS);
-  assert.equal(dedup.removedCount, 0);
-  const groups = findAmbiguousDuplicateGroups(BASELINE_FLIGHTS);
-  assert.equal(groups.length, 0);
 });

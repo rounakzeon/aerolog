@@ -39,7 +39,16 @@ jobs:
         run: npm test
 
       - name: Build production PWA bundle
-        run: npm run build
+        env:
+          # The app's own Google OAuth Web client ID (public, not a secret). Set it once under
+          # Settings -> Secrets and variables -> Actions -> Variables -> GOOGLE_CLIENT_ID.
+          # Users never enter it; without it the app still works, minus Google sign-in.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          if [ -z "$VITE_GOOGLE_CLIENT_ID" ]; then
+            echo "::warning title=Google sign-in is off::Set the GOOGLE_CLIENT_ID repository variable to turn on 'Continue with Google' and Gmail scanning. See readme: Google sign-in setup."
+          fi
+          npm run build
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -15,7 +16,14 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        // Google sends users back here after sign-in (must be an Authorized redirect URI)
+        oauthCallback: resolve(__dirname, 'oauth-callback.html')
+      }
+    }
   },
   plugins: [
     tailwindcss(),
@@ -72,11 +80,13 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,mjs,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,
+        // never answer the sign-in callback with the cached app page
+        navigateFallbackDenylist: [/oauth-callback/],
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/(gmail|www|accounts|oauth2)\.googleapis\.com\/.*/i,
+            urlPattern: /^https:\/\/(gmail|www|accounts|oauth2|openidconnect)\.googleapis\.com\/.*/i,
             handler: 'NetworkOnly'
           },
           {

@@ -517,7 +517,7 @@ function cleanExtractedPassenger(raw: string): string | null {
   if (/\d/.test(s)) return null;
   if (!/[a-zA-Z]{2,}/.test(s)) return null;
 
-  // Handle IATA LAST/FIRST format e.g. "SHARMA/ROUNAK MR" -> keep readable or normalized
+  // Handle IATA LAST/FIRST format e.g. "SHARMA/ALEX MR" -> keep readable or normalized
   const slashMatch = s.match(/^([A-Za-z][A-Za-z\s'-]{1,25})\/([A-Za-z][A-Za-z\s'-]{1,25})$/);
   if (slashMatch) {
     const last = slashMatch[1].trim();
@@ -594,13 +594,13 @@ export function extractPassengerNames(text: string): string[] {
     }
   }
 
-  // 3. Explicit honorific name patterns like "Mr. Rounak Sen" or "MS PRIYA NAIR"
+  // 3. Explicit honorific name patterns like "Mr. Jordan Lee" or "MS PRIYA NAIR"
   const titledRe = /\b(?:Mr|Mrs|Ms|Miss|Dr|Mstr)\.?\s+([A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+){1,3})\b/g;
   while ((m = titledRe.exec(text)) !== null) {
     pushName(m[0]);
   }
 
-  // 4. IATA LAST/FIRST format in text (e.g. "SHARMA/ROUNAK MR" or "DOE/JOHN")
+  // 4. IATA LAST/FIRST format in text (e.g. "SHARMA/ALEX MR" or "DOE/JOHN")
   const slashNameRe = /\b([A-Z]{2,20}\/[A-Z]{2,20}(?:\s+(?:MR|MRS|MS|MISS|DR|MSTR))?)\b/g;
   while ((m = slashNameRe.exec(text)) !== null) {
     const token = m[1];
@@ -645,7 +645,7 @@ export function matchesPassengerKeyword(
       if (rawLower.includes(kw) || normPax.includes(kw)) {
         return 'matched';
       }
-      // Also match if all words of a multi-word keyword appear in the passenger name (e.g. "Rounak Sen" vs "SEN/ROUNAK MR")
+      // Also match if all words of a multi-word keyword appear in the passenger name (e.g. "Jordan Lee" vs "LEE/JORDAN MR")
       const kwTokens = kw.split(/\s+/).filter(Boolean);
       const paxTokens = normPax.split(/\s+/).filter(Boolean);
       if (

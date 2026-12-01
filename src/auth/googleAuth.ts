@@ -1,0 +1,356 @@
+/**
+ * Browser side of Google sign-in: opens Google (popup on desktop, full-page redirect on phones,
+ * tablets and installed apps), receives the reply from oauth-callback.html and checks it.
+ *
+ * Access tokens are short-lived (1 hour) and kept for this browser tab only (sessionStorage), never
+ * in localStorage: they survive the page reloads of a redirect sign-in, so sign-out can revoke
+ * them, and they are gone when the tab closes.
+ *
+ * The OAuth client ID belongs to the app, not to the user: it is set once by whoever deploys
+ * AeroLog (VITE_GOOGLE_CLIENT_ID at build time, a GitHub repository variable in CI). Users only
+ * ever see "Continue with Google".
+ */
+import {
+  GOOGLE_REVOKE_ENDPOINT,
+  GOOGLE_TOKENINFO_ENDPOINT,
+  GOOGLE_USERINFO_ENDPOINT,
+  buildAuthUrl,
+  checkTokenInfo,
+  chooseFlowMode,
+  createState,
+  describeAuthError,
+  detectInAppBrowser,
+  hasScope,
+  isValidClientId,
+  parseAuthResponse,
+  parseUserInfo,
+  prunePending,
+  savePending,
+  takePending,
+  type AuthIntent,
+  type FlowMode,
+  type GoogleProfile,
+  type TokenInfo
+} from './oauthCore';
+
+export const GOOGLE_CLIENT_ID: string = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+export const OAUTH_CHANNEL = 'aerolog-oauth';
+export const OAUTH_RESULT_KEY = 'aerolog_oauth_result';
+
+export class AuthError extends Error {
+  constructor(public readonly code: string) {
+    super(describeAuthError(code));
+    this.name = 'AuthError';
+  }
+}
+
+export interface GrantedToken {
+  accessToken: string;
+  scopes: string[];
+  expiresAt: number;
+  loginHint: string;
+}
+
+export interface AccessRequest {
+  intent: AuthIntent;
+  scopes: readonly string[];
+  loginHint?: string;
+  prompt?: '' | 'select_account' | 'consent';
+}
+
+export interface RedirectOutcome {
+  intent: AuthIntent;
+  loginHint: string;
+  token?: GrantedToken;
+  error?: AuthError;
+}
+
+export function isGoogleSignInConfigured(): boolean {
+  return isValidClientId(GOOGLE_CLIENT_ID);
+}
+
+export function oauthRedirectUri(): string {
+  return new URL('oauth-callback.html', document.baseURI).href;
+}
+
+export function isStandaloneApp(): boolean {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+export function preferredFlowMode(): FlowMode {
+  return chooseFlowMode({
+    standalone: isStandaloneApp(),
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints || 0,
+    coarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+  });
+}
+
+export function inAppBrowserName(): string | null {
+  return detectInAppBrowser(navigator.userAgent);
+}
+
+// ---------------------------------------------------------------- tokens (this tab only)
+
+const TOKENS_KEY = 'aerolog_tab_tokens_v1';
+const MIN_LIFETIME_MS = 3 * 60 * 1000;
+
+function loadTabTokens(): GrantedToken[] {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(TOKENS_KEY) || '[]') as GrantedToken[];
+    return Array.isArray(raw)
+      ? raw.filter((t) => t && typeof t.accessToken === 'string' && Array.isArray(t.scopes) && t.expiresAt > Date.now())
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+const tokens: GrantedToken[] = loadTabTokens();
+
+function persistTokens(): void {
+  try {
+    if (tokens.length) sessionStorage.setItem(TOKENS_KEY, JSON.stringify(tokens));
+    else sessionStorage.removeItem(TOKENS_KEY);
+  } catch {
+    // storage blocked: tokens stay in memory only
+  }
+}
+
+/** A token still good for a few minutes that carries `scope` (and belongs to `loginHint`, if given). */
+export function cachedToken(scope: string, loginHint = ''): GrantedToken | null {
+  const now = Date.now();
+  const hint = loginHint.toLowerCase();
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const t = tokens[i];
+    if (t.expiresAt - now < MIN_LIFETIME_MS) {
+      tokens.splice(i, 1);
+      persistTokens();
+      continue;
+    }
+    if (hasScope(t.scopes, scope) && (!hint || t.loginHint === hint)) return t;
+  }
+  return null;
+}
+
+function remember(t: GrantedToken): void {
+  tokens.push(t);
+  persistTokens();
+}
+
+export function hasLiveTokens(): boolean {
+  return tokens.some((t) => t.expiresAt > Date.now());
+}
+
+/** Forgets a token Google rejected (e.g. revoked from the Google Account page). */
+export function forgetToken(accessToken: string): void {
+  for (let i = tokens.length - 1; i >= 0; i--) if (tokens[i].accessToken === accessToken) tokens.splice(i, 1);
+  persistTokens();
+}
+
+/** Revokes every token this page holds; Google then drops the app's access for that account. */
+export async function revokeAllTokens(): Promise<void> {
+  const all = tokens.splice(0, tokens.length);
+  persistTokens();
+  await Promise.all(
+    all.map((t) =>
+      fetch(GOOGLE_REVOKE_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: t.accessToken }).toString()
+      }).catch(() => undefined)
+    )
+  );
+}
+
+// ---------------------------------------------------------------- checking tokens
+
+async function verifyToken(accessToken: string, loginHint: string): Promise<GrantedToken> {
+  let res: Response;
+  try {
+    res = await fetch(`${GOOGLE_TOKENINFO_ENDPOINT}?access_token=${encodeURIComponent(accessToken)}`);
+  } catch {
+    throw new AuthError('network');
+  }
+  if (!res.ok) throw new AuthError('invalid_token');
+  const info = (await res.json().catch(() => ({}))) as TokenInfo;
+  const checked = checkTokenInfo(info, GOOGLE_CLIENT_ID);
+  if (!checked.ok) throw new AuthError(checked.error);
+  return {
+    accessToken,
+    scopes: checked.scopes,
+    expiresAt: Date.now() + checked.expiresIn * 1000,
+    loginHint: (info.email || loginHint || '').toLowerCase()
+  };
+}
+
+export async function fetchGoogleProfile(accessToken: string): Promise<GoogleProfile> {
+  let res: Response;
+  try {
+    res = await fetch(GOOGLE_USERINFO_ENDPOINT, { headers: { Authorization: `Bearer ${accessToken}` } });
+  } catch {
+    throw new AuthError('network');
+  }
+  if (!res.ok) throw new AuthError('invalid_token');
+  const profile = parseUserInfo(await res.json().catch(() => null));
+  if (!profile) throw new AuthError('unverified_email');
+  return profile;
+}
+
+async function finishResponse(hash: string, search: string, expected?: string): Promise<{ intent: AuthIntent; loginHint: string; token: GrantedToken }> {
+  const parsed = parseAuthResponse(hash, search);
+  if (!parsed) throw new AuthError('no_response');
+  if (expected && parsed.state !== expected) throw new AuthError('state_mismatch');
+  const pending = takePending(localStorage, parsed.state);
+  if (!pending) throw new AuthError('state_mismatch');
+  if (parsed.kind === 'error') throw Object.assign(new AuthError(parsed.error), { intent: pending.intent });
+  const token = await verifyToken(parsed.accessToken, pending.loginHint || '');
+  remember(token);
+  return { intent: pending.intent, loginHint: pending.loginHint || '', token };
+}
+
+// ---------------------------------------------------------------- asking Google
+
+function openCenteredPopup(url: string): Window | null {
+  const w = 500;
+  const h = 640;
+  const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
+  const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || h) - h) / 2));
+  try {
+    return window.open(url, 'aerolog_google_signin', `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Asks Google for access. Call it straight from a tap/click handler (before any `await`) so the
+ * popup is allowed. On phones and installed apps the page navigates to Google instead and this
+ * promise never settles; the result arrives through `consumeRedirectResult()` after the reload.
+ */
+export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
+  if (!isGoogleSignInConfigured()) return Promise.reject(new AuthError('not_configured'));
+  prunePending(localStorage);
+  const state = createState();
+  const url = buildAuthUrl({
+    clientId: GOOGLE_CLIENT_ID,
+    redirectUri: oauthRedirectUri(),
+    scopes: req.scopes,
+    state,
+    loginHint: req.loginHint,
+    prompt: req.prompt
+  });
+
+  let mode = preferredFlowMode();
+  let popup: Window | null = null;
+  if (mode === 'popup') {
+    popup = openCenteredPopup(url);
+    if (!popup) mode = 'redirect';
+  }
+  savePending(localStorage, state, {
+    intent: req.intent,
+    mode,
+    scopes: [...req.scopes],
+    loginHint: req.loginHint ? req.loginHint.toLowerCase() : undefined,
+    createdAt: Date.now()
+  });
+
+  if (mode === 'redirect') {
+    window.location.assign(url);
+    return new Promise<GrantedToken>(() => undefined);
+  }
+
+  return new Promise<GrantedToken>((resolve, reject) => {
+    let settled = false;
+    let channel: BroadcastChannel | null = null;
+    let closedTimer = 0;
+    let closedSince = 0;
+
+    const cleanup = () => {
+      settled = true;
+      window.clearInterval(closedTimer);
+      window.removeEventListener('message', onWindowMessage);
+      channel?.close();
+    };
+    const handle = (data: unknown) => {
+      if (settled || !data || typeof data !== 'object') return;
+      const msg = data as { type?: string; hash?: string; search?: string };
+      if (msg.type !== 'aerolog-oauth') return;
+      const parsed = parseAuthResponse(String(msg.hash || ''), String(msg.search || ''));
+      if (!parsed || parsed.state !== state) return;
+      cleanup();
+      finishResponse(String(msg.hash || ''), String(msg.search || ''), state).then((r) => resolve(r.token), reject);
+    };
+    const onWindowMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
+      handle(e.data);
+    };
+    try {
+      channel = new BroadcastChannel(OAUTH_CHANNEL);
+      channel.onmessage = (e) => handle(e.data);
+    } catch {
+      channel = null;
+    }
+    window.addEventListener('message', onWindowMessage);
+    closedTimer = window.setInterval(() => {
+      let closed = false;
+      try {
+        closed = Boolean(popup?.closed);
+      } catch {
+        closed = false;
+      }
+      if (!closed) {
+        closedSince = 0;
+        return;
+      }
+      // give the reply a moment to arrive after the popup closes itself
+      if (!closedSince) closedSince = Date.now();
+      else if (Date.now() - closedSince > 1500 && !settled) {
+        cleanup();
+        takePending(localStorage, state);
+        reject(new AuthError('popup_closed'));
+      }
+    }, 400);
+  });
+}
+
+/**
+ * After a full-page redirect, finishes what was started: reads Google's reply that the callback
+ * page left for this tab, checks it, and says what the user was doing (sign in, allow Gmail…).
+ */
+export async function consumeRedirectResult(): Promise<RedirectOutcome | null> {
+  let hash = '';
+  let search = '';
+  try {
+    const raw = sessionStorage.getItem(OAUTH_RESULT_KEY);
+    sessionStorage.removeItem(OAUTH_RESULT_KEY);
+    if (raw) {
+      const r = JSON.parse(raw) as { hash?: string; search?: string };
+      hash = String(r.hash || '');
+      search = String(r.search || '');
+    }
+  } catch {
+    // ignore
+  }
+  // the reply can also land on the app page itself (e.g. an offline fallback served it)
+  if (!hash && !search && /(^#|&)(access_token|error)=/.test(window.location.hash)) {
+    hash = window.location.hash;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+  if (!hash && !search) return null;
+  const parsed = parseAuthResponse(hash, search);
+  if (!parsed) return null;
+  try {
+    const r = await finishResponse(hash, search);
+    return { intent: r.intent, loginHint: r.loginHint, token: r.token };
+  } catch (err) {
+    const e = err instanceof AuthError ? err : new AuthError('unknown');
+    const intent = (err as { intent?: AuthIntent }).intent || 'signin';
+    return { intent, loginHint: '', error: e };
+  }
+}

@@ -14,7 +14,6 @@ import {
 } from './flightValidation';
 import { CURATED_AIRLINES } from '../data/airlines';
 import { CURATED_AIRPORTS } from '../data/airports';
-import { BASELINE_FLIGHTS } from '../data/baseline';
 import type { FlightRecord, ScannedCandidate } from '../types';
 
 test('isValidPnr validates realistic booking codes and rejects numeric/stopword tokens', () => {
@@ -64,10 +63,25 @@ test('isLegitAirlineRoute validates home-hub, pan-European, and fifth-freedom ro
   assert.equal(isLegitAirlineRoute('SQ', 'DEL', 'BOM', CURATED_AIRPORTS, CURATED_AIRLINES), false);
 });
 
-test('removeHallucinatedFlights removes non-baseline missing-PNR, bogus routes, and generic flight numbers while keeping baseline & manual flights', () => {
-  const baselineIds = new Set(BASELINE_FLIGHTS.map((f) => f.id));
+test('removeHallucinatedFlights removes unverified missing-PNR, bogus routes, and generic flight numbers while keeping starter & manual flights', () => {
+  const starter = (id: string, flightNo: string, from: string, to: string): FlightRecord => ({
+    id,
+    date: '2022-06-12',
+    airline: flightNo.slice(0, 2),
+    flightNo,
+    from,
+    to,
+    depTime: '',
+    arrTime: '',
+    pnr: '',
+    seat: '',
+    cabin: 'Economy',
+    status: 'past',
+    source: 'baseline'
+  });
   const flights: FlightRecord[] = [
-    ...BASELINE_FLIGHTS.slice(0, 2),
+    starter('starter_a', '6E 101', 'BLR', 'DEL'),
+    starter('starter_b', 'AI 202', 'DEL', 'BOM'),
     {
       id: 'manual_no_pnr',
       date: '2025-10-01',
@@ -130,11 +144,11 @@ test('removeHallucinatedFlights removes non-baseline missing-PNR, bogus routes, 
     }
   ];
 
-  const res = removeHallucinatedFlights(flights, CURATED_AIRPORTS, CURATED_AIRLINES, baselineIds);
+  const res = removeHallucinatedFlights(flights, CURATED_AIRPORTS, CURATED_AIRLINES);
   assert.equal(res.removedCount, 3);
   assert.deepEqual(
     res.flights.map((f) => f.id),
-    [BASELINE_FLIGHTS[0].id, BASELINE_FLIGHTS[1].id, 'manual_no_pnr']
+    ['starter_a', 'starter_b', 'manual_no_pnr']
   );
 });
 
@@ -153,16 +167,16 @@ test('extractPassengerNames & matchesPassengerKeyword handle titles, IATA slashe
   const email = `
     Dear Traveller,
     Booking Reference: 7K9M2P
-    Passenger: Mr. Rounak Sen, SHARMA/ALEXANDER MS
+    Passenger: Mr. Jordan Lee, SHARMA/ALEXANDER MS
     2. Dr. Priya Nair
   `;
   const names = extractPassengerNames(email);
   assert.equal(names.length, 3);
-  assert.equal(matchesPassengerKeyword(names, 'rounak'), 'matched');
+  assert.equal(matchesPassengerKeyword(names, 'jordan'), 'matched');
   assert.equal(matchesPassengerKeyword(names, 'ALEXANDER SHARMA'), 'matched');
   assert.equal(matchesPassengerKeyword(names, 'john, priya'), 'matched');
   assert.equal(matchesPassengerKeyword(names, 'rahul'), 'mismatch');
-  assert.equal(matchesPassengerKeyword([], 'rounak'), 'unknown');
+  assert.equal(matchesPassengerKeyword([], 'jordan'), 'unknown');
 
   const greetingOnly = extractPassengerNames('Dear Traveller, Your booking is confirmed.');
   assert.deepEqual(greetingOnly, []);
