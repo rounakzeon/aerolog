@@ -103,6 +103,8 @@ Sign in with the **same Google account that owns the Cloud project**, or one tha
 
 Google's own message says to "wait 24 hours before retrying to allow our systems to update". So after you click **Verify** in Search Console and change the home page, wait a full day before you run the Branding check again. If the error is still there after that, check that the Search Console property is exactly `https://rounakzeon.github.io/` and that the account that verified it is an Owner or Editor of the Cloud project.
 
+When you retry, Google first shows a **Branding verification issues** dialog listing *"Issues found from the previous verification attempt"*. That is the old result, not a new check: the same "not registered to you" line appears there even for `https://rounakzeon.github.io/` if the earlier attempt ran before the Search Console verification. Once the 24 hours are up, choose **I have fixed the issues** and **Proceed**. Keep **I believe the issues found are incorrect** for the case where a re-check made more than 24 hours after verification still fails with the right account.
+
 **If Google won't accept a `github.io` address.** Google's guidance discourages home pages on shared hosting platforms. Reviewers may also reject a `github.io` home page for restricted-scope (Gmail) verification even after the domain is verified. In that case use a **custom domain** (for example `stubatlas.app`):
 1. Set it in this repository's Settings → Pages → Custom domain.
 2. Verify it in Search Console with a DNS TXT record.
