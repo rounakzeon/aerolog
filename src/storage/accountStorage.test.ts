@@ -200,6 +200,19 @@ test('quick saves land in order', async () => {
   });
 });
 
+test('a change whose sealed write is refused survives the next load', async () => {
+  await withFakeIndexedDb(async (idb) => {
+    await db.saveUserValue(FLIGHTS_KEY, [flight('old')]);
+    const fake = db.AeroDB as unknown as Record<string, unknown>;
+    const workingSet = fake.set;
+    fake.set = async () => false; // IndexedDB refuses the write, e.g. storage is full
+    await db.saveUserValue(FLIGHTS_KEY, [flight('old'), flight('new')]);
+    fake.set = workingSet;
+    assert.deepEqual(await db.loadUserValue(FLIGHTS_KEY), [flight('old'), flight('new')]);
+    assert.deepEqual(await openSealed(idb, FLIGHTS_KEY), [flight('old'), flight('new')]);
+  });
+});
+
 test('without a vault, saves stay in localStorage and never replace a sealed value', async () => {
   backing.clear();
   const idb = new Map<string, unknown>();

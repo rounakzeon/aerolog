@@ -331,8 +331,10 @@ async function writeUserValue(key: string, value: unknown): Promise<void> {
     removeLocal(key);
     await AeroDB.delete('kv', key);
   } else {
-    // IndexedDB refused the write (e.g. storage full): a plain copy beats losing the change
+    // IndexedDB refused the write (e.g. storage full): a plain copy beats losing the change. The
+    // older sealed value would win over it on the next load, so it goes (deleting frees space).
     writeLocalJson(key, value);
+    await AeroDB.delete('kv', sealedStorageKey(key));
   }
 }
 
