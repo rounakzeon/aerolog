@@ -5,6 +5,7 @@ import {
   buildGmailFlightQuery,
   computeFlightStats,
   extractIataFromInput,
+  formatDateShort,
   haversineKm,
   isFlightUpcoming,
   matchesFlightSearchLocally,
@@ -224,4 +225,11 @@ test('matchesFlightSearchLocally mirrors the Gmail flight search', () => {
   assert.equal(matchesFlightSearchLocally('Vistara: your ticket for Friday', none), false);
   assert.equal(matchesFlightSearchLocally('Vistara lounge offers', vistara), false);
   assert.equal(matchesFlightSearchLocally('Your TICKET NUMBER is 123', { tickets: ['ticket number'], airlines: [] }), true);
+});
+
+test('formatDateShort formats ISO dates and never passes other text through', () => {
+  assert.equal(formatDateShort('2024-03-07'), '07 Mar 2024');
+  assert.equal(formatDateShort(''), '—');
+  assert.equal(formatDateShort('<img src=x onerror=alert(1)>'), '—');
+  assert.equal(formatDateShort('2024-<b>-01'), '—');
 });

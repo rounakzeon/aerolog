@@ -30,9 +30,9 @@ export function isFlightUpcoming(f: FlightRecord, todayIso = getTodayIso()): boo
 }
 
 export function formatDateShort(iso: string): string {
-  if (!iso) return '—';
+  // Callers put the result into HTML, so only well-formed dates get through.
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—';
   const parts = iso.split('-');
-  if (parts.length !== 3) return iso;
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const mIdx = parseInt(parts[1], 10) - 1;
   return `${parts[2]} ${months[mIdx] || parts[1]} ${parts[0]}`;
