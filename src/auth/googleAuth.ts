@@ -9,7 +9,8 @@
  *
  * The OAuth client ID belongs to the app, not to the user: it is set once by whoever deploys
  * AeroLog (VITE_GOOGLE_CLIENT_ID at build time, a GitHub repository variable in CI). Users only
- * ever see "Continue with Google".
+ * ever see "Continue with Google". For Gmail, a person may instead use their own key (see
+ * gmailAccess.ts): each request names its client, and every token is checked against that client.
  */
 import {
   GOOGLE_REVOKE_ENDPOINT,
@@ -21,6 +22,7 @@ import {
   createState,
   describeAuthError,
   detectInAppBrowser,
+  expectedAudience,
   hasScope,
   isValidClientId,
   parseAuthResponse,
@@ -33,10 +35,12 @@ import {
   type GoogleProfile,
   type TokenInfo
 } from './oauthCore';
+import { parseSharedGmailSetting } from './gmailAccess';
 import { createSecretSlot } from './tabSecrets';
 import { getDeviceVault } from '../storage/db';
 
 export const GOOGLE_CLIENT_ID: string = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+const SHARED_GMAIL_ON = parseSharedGmailSetting(import.meta.env.VITE_SHARED_GMAIL);
 
 export const OAUTH_CHANNEL = 'aerolog-oauth';
 export const OAUTH_RESULT_KEY = 'aerolog_oauth_result';
@@ -53,6 +57,8 @@ export interface GrantedToken {
   scopes: string[];
   expiresAt: number;
   loginHint: string;
+  /** The client the token was issued to (unset on tokens saved by older versions: the shared one). */
+  clientId?: string;
 }
 
 export interface AccessRequest {
@@ -60,6 +66,8 @@ export interface AccessRequest {
   scopes: readonly string[];
   loginHint?: string;
   prompt?: '' | 'select_account' | 'consent';
+  /** Ask as this client (a person's own Gmail key); default: the app's shared client. */
+  clientId?: string;
 }
 
 export interface RedirectOutcome {
@@ -71,6 +79,11 @@ export interface RedirectOutcome {
 
 export function isGoogleSignInConfigured(): boolean {
   return isValidClientId(GOOGLE_CLIENT_ID);
+}
+
+/** Whether Gmail access is offered through the shared client (the owner can switch it off). */
+export function isSharedGmailEnabled(): boolean {
+  return SHARED_GMAIL_ON && isGoogleSignInConfigured();
 }
 
 export function oauthRedirectUri(): string {
@@ -171,12 +184,27 @@ export function forgetToken(accessToken: string): void {
   persistTokens();
 }
 
+/** Removes this tab's tokens issued to `clientId` (e.g. a key the person removed) and returns them. */
+export function forgetTokensFor(clientId: string): GrantedToken[] {
+  const removed: GrantedToken[] = [];
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if ((tokens[i].clientId || GOOGLE_CLIENT_ID) === clientId) removed.push(...tokens.splice(i, 1));
+  }
+  if (removed.length) persistTokens();
+  return removed;
+}
+
 /** Revokes every token this page holds; Google then drops the app's access for that account. */
 export async function revokeAllTokens(): Promise<void> {
   const all = tokens.splice(0, tokens.length);
   persistTokens();
+  await revokeTokens(all);
+}
+
+/** Asks Google to revoke these tokens, which also withdraws the grant behind each. */
+export async function revokeTokens(list: readonly GrantedToken[]): Promise<void> {
   await Promise.all(
-    all.map((t) =>
+    list.map((t) =>
       fetch(GOOGLE_REVOKE_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -188,7 +216,7 @@ export async function revokeAllTokens(): Promise<void> {
 
 // ---------------------------------------------------------------- checking tokens
 
-async function verifyToken(accessToken: string, loginHint: string): Promise<GrantedToken> {
+async function verifyToken(accessToken: string, loginHint: string, clientId: string): Promise<GrantedToken> {
   let res: Response;
   try {
     res = await fetch(`${GOOGLE_TOKENINFO_ENDPOINT}?access_token=${encodeURIComponent(accessToken)}`);
@@ -197,13 +225,14 @@ async function verifyToken(accessToken: string, loginHint: string): Promise<Gran
   }
   if (!res.ok) throw new AuthError('invalid_token');
   const info = (await res.json().catch(() => ({}))) as TokenInfo;
-  const checked = checkTokenInfo(info, GOOGLE_CLIENT_ID);
+  const checked = checkTokenInfo(info, clientId);
   if (!checked.ok) throw new AuthError(checked.error);
   return {
     accessToken,
     scopes: checked.scopes,
     expiresAt: Date.now() + checked.expiresIn * 1000,
-    loginHint: (info.email || loginHint || '').toLowerCase()
+    loginHint: (info.email || loginHint || '').toLowerCase(),
+    clientId
   };
 }
 
@@ -227,7 +256,7 @@ async function finishResponse(hash: string, search: string, expected?: string): 
   const pending = takePending(localStorage, parsed.state);
   if (!pending) throw new AuthError('state_mismatch');
   if (parsed.kind === 'error') throw Object.assign(new AuthError(parsed.error), { intent: pending.intent });
-  const token = await verifyToken(parsed.accessToken, pending.loginHint || '');
+  const token = await verifyToken(parsed.accessToken, pending.loginHint || '', expectedAudience(pending, GOOGLE_CLIENT_ID));
   remember(token);
   return { intent: pending.intent, loginHint: pending.loginHint || '', token };
 }
@@ -313,11 +342,12 @@ function openCenteredPopup(url: string): Window | null {
  * promise never settles; the result arrives through `consumeRedirectResult()` after the reload.
  */
 export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
-  if (!isGoogleSignInConfigured()) return Promise.reject(new AuthError('not_configured'));
+  const clientId = req.clientId || GOOGLE_CLIENT_ID;
+  if (!isValidClientId(clientId)) return Promise.reject(new AuthError('not_configured'));
   prunePending(localStorage);
   const state = createState();
   const url = buildAuthUrl({
-    clientId: GOOGLE_CLIENT_ID,
+    clientId,
     redirectUri: oauthRedirectUri(),
     scopes: req.scopes,
     state,
@@ -331,6 +361,7 @@ export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
       mode,
       scopes: [...req.scopes],
       loginHint: req.loginHint ? req.loginHint.toLowerCase() : undefined,
+      clientId,
       createdAt: Date.now()
     });
   const goRedirect = () => {
@@ -345,7 +376,7 @@ export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
     return new Promise<GrantedToken>((resolve, reject) => {
       let settled = false;
       const client = gis.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
+        client_id: clientId,
         scope: Array.from(new Set(req.scopes)).join(' '),
         include_granted_scopes: true,
         prompt: req.prompt ?? '',
@@ -362,7 +393,7 @@ export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
             reject(new AuthError('state_mismatch'));
             return;
           }
-          verifyToken(resp.access_token, (req.loginHint || '').toLowerCase()).then((t) => {
+          verifyToken(resp.access_token, (req.loginHint || '').toLowerCase(), clientId).then((t) => {
             remember(t);
             resolve(t);
           }, reject);

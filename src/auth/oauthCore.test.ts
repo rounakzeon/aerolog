@@ -9,6 +9,7 @@ import {
   chooseFlowMode,
   createState,
   describeAuthError,
+  expectedAudience,
   detectInAppBrowser,
   hasScope,
   isValidClientId,
@@ -181,4 +182,22 @@ test('a Personal mode key used by another Google account gets its own message', 
   assert.notEqual(describeAuthError('client_user_mismatch'), fallback);
   assert.match(describeAuthError('client_user_mismatch'), /Google account/);
   assert.notEqual(describeAuthError('deleted_client'), fallback);
+});
+
+const OWN_KEY = '222222222222-ownclientxyz.apps.googleusercontent.com';
+
+test('a redirect reply is checked against the client that asked for it', () => {
+  assert.equal(expectedAudience({ clientId: OWN_KEY }, CLIENT), OWN_KEY);
+  assert.equal(expectedAudience({}, CLIENT), CLIENT);
+  assert.equal(expectedAudience(null, CLIENT), CLIENT);
+  // a stored value that is not a Client ID never becomes the audience
+  assert.equal(expectedAudience({ clientId: 'evil' }, CLIENT), CLIENT);
+});
+
+test('the pending request keeps the client ID it was made with', () => {
+  const store = memoryStore();
+  const state = createState();
+  const now = Date.now();
+  savePending(store, state, { intent: 'gmail-scan', mode: 'redirect', scopes: [SCOPES.gmailRead], clientId: OWN_KEY, createdAt: now });
+  assert.equal(takePending(store, state, now + 1000)?.clientId, OWN_KEY);
 });

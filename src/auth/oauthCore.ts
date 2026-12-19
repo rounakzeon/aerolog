@@ -33,6 +33,8 @@ export interface PendingRequest {
   mode: FlowMode;
   scopes: string[];
   loginHint?: string;
+  /** The OAuth client that asked (the shared one, or the person's own key for Gmail); unset = shared. */
+  clientId?: string;
   createdAt: number;
 }
 
@@ -288,6 +290,12 @@ export function checkTokenInfo(info: TokenInfo, clientId: string): { ok: true; s
   const expiresIn = Number(info.expires_in);
   if (!Number.isFinite(expiresIn) || expiresIn <= 0) return { ok: false, error: 'expired' };
   return { ok: true, scopes: String(info.scope || '').split(/\s+/).filter(Boolean), expiresIn };
+}
+
+/** The client a reply must have been issued to: the one recorded with the request, else the shared one. */
+export function expectedAudience(pending: Pick<PendingRequest, 'clientId'> | null, fallback: string): string {
+  const own = pending?.clientId;
+  return own && isValidClientId(own) ? own : fallback;
 }
 
 export interface GoogleProfile {

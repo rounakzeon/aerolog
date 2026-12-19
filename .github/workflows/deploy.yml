@@ -46,6 +46,9 @@ jobs:
           # Taken from the GOOGLE_CLIENT_ID repository variable if set (Settings -> Secrets and
           # variables -> Actions -> Variables), otherwise from VITE_GOOGLE_CLIENT_ID in .env.production.
           GOOGLE_CLIENT_ID_VAR: ${{ vars.GOOGLE_CLIENT_ID }}
+          # Set the SHARED_GMAIL repository variable to "off" to stop offering Gmail access through
+          # the app's own client; people then scan with their own Google key (docs/publishing.md).
+          VITE_SHARED_GMAIL: ${{ vars.SHARED_GMAIL }}
         run: |
           if [ -n "$GOOGLE_CLIENT_ID_VAR" ]; then
             export VITE_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID_VAR"
