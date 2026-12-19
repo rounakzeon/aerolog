@@ -112,6 +112,7 @@ import { extractTextFromPdfBytes } from './parsers/pdfParser';
 import { WorldMapController, cabinChipHtml, renderRouteListHtml } from './map/worldMap';
 import { normalizeCabin } from './data/cabins';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
+import { importEmailFiles, type FileImportStats } from './services/fileImport';
 import { attachAutocomplete } from './components/autocomplete';
 import {
   applyAirportEdit,
@@ -1770,9 +1771,9 @@ function startGmailAllow(): void {
     .catch((err) => {
       if (inGate) {
         resetButton('allowGmailBtn');
-        if (!(err instanceof AuthError && err.code === 'popup_closed')) setNote('authGmailNote', escapeHtml(authErrorText(err)));
+        if (!(err instanceof AuthError && err.code === 'popup_closed')) setNote('authGmailNote', importInsteadNoteHtml(authErrorText(err)));
       } else if (!(err instanceof AuthError && err.code === 'popup_closed')) {
-        showToast(authErrorText(err));
+        openFileImport(withImportHint(authErrorText(err)));
       }
     });
 }
@@ -1782,9 +1783,9 @@ function afterGmailGranted(token: GrantedToken): void {
     const msg = 'Gmail access was not granted. Tick the Gmail box on Google’s screen to let AeroLog find your flights.';
     if (!document.getElementById('authGate')?.classList.contains('hidden')) {
       showGate('gmail');
-      setNote('authGmailNote', escapeHtml(msg));
+      setNote('authGmailNote', importInsteadNoteHtml(msg));
     } else {
-      showToast(msg);
+      openFileImport(withImportHint(msg));
     }
     return;
   }
@@ -1802,6 +1803,53 @@ function skipGmail(): void {
   hideGate();
   renderAccountUi();
   showToast('You can find flights in Gmail any time from Scan Email');
+}
+
+const IMPORT_INSTEAD_HINT = 'You can also import a Gmail export instead.';
+
+/** An error message followed by the hint that a Gmail export can be imported without Gmail access. */
+function withImportHint(msg: string): string {
+  const text = msg.trim();
+  return `${text}${/[.!?]$/.test(text) ? '' : '.'} ${IMPORT_INSTEAD_HINT}`;
+}
+
+/** The same, for the permission step's note: the hint is a button that opens the import card. */
+function importInsteadNoteHtml(msg: string): string {
+  const text = msg.trim();
+  return `${escapeHtml(`${text}${/[.!?]$/.test(text) ? '' : '.'}`)} <button type="button" data-import-instead class="font-semibold underline">${IMPORT_INSTEAD_HINT}</button>`;
+}
+
+/** Shows the Scan tab's import card (Gmail export, saved emails, PDFs), opened and in view. */
+function openFileImport(note?: string): void {
+  goToTab('scanner');
+  document.getElementById('manualFallbackBody')?.classList.remove('hidden');
+  document.getElementById('toggleManualFallbackBtn')?.setAttribute('aria-expanded', 'true');
+  window.setTimeout(() => {
+    document.getElementById('fileImportCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 60);
+  if (note) showToast(note);
+}
+
+/** Leaves the permission step without Gmail access and opens the import card. */
+function importInsteadOfGmail(): void {
+  skipGmail();
+  openFileImport();
+}
+
+function fileImportSummary(stats: FileImportStats, found: number): string {
+  if (stats.archives.length) {
+    return `${stats.archives[0]} is a compressed download. Open it and choose the .mbox file inside.`;
+  }
+  const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+  const head =
+    stats.messages === stats.files
+      ? `Scanned ${count(stats.files, 'file')}`
+      : `Read ${count(stats.messages, 'email')} from ${count(stats.files, 'file')}`;
+  const extras = [
+    stats.failed > 0 ? `${stats.failed.toLocaleString()} could not be read` : '',
+    stats.oversized > 0 ? `${stats.oversized.toLocaleString()} too large to read` : ''
+  ].filter(Boolean);
+  return `${head}: ${count(found, 'flight')} found${extras.map((x) => ` · ${x}`).join('')}`;
 }
 
 /** Withdraws Gmail permission: stops scanning and removes AeroLog's access at Google when this tab can. */
@@ -1843,7 +1891,7 @@ function scanGmail(loginHint = '', other = false): void {
   })
     .then((token) => {
       if (!hasScope(token.scopes, GMAIL_SCOPE)) {
-        showToast('Gmail access was not granted');
+        openFileImport(withImportHint('Gmail access was not granted'));
         return;
       }
       if (!other && s && token.loginHint === s.email.toLowerCase() && s.gmail !== 'allowed') {
@@ -1854,15 +1902,16 @@ function scanGmail(loginHint = '', other = false): void {
       void runGmailScanWithToken(token);
     })
     .catch((err) => {
-      if (!(err instanceof AuthError && err.code === 'popup_closed')) showToast(authErrorText(err));
+      if (!(err instanceof AuthError && err.code === 'popup_closed')) openFileImport(withImportHint(authErrorText(err)));
     });
 }
 
+/** One Gmail scan or file import at a time. */
 let scanInProgress = false;
 
 async function runGmailScanWithToken(token: GrantedToken): Promise<void> {
   if (scanInProgress) {
-    showToast('A Gmail scan is already running');
+    showToast('A scan is already running. Wait for it to finish.');
     return;
   }
   scanInProgress = true;
@@ -1903,7 +1952,7 @@ async function runGmailScanWithToken(token: GrantedToken): Promise<void> {
     setScanProgress(false);
     forgetToken(token.accessToken);
     const msg = err instanceof Error ? err.message : 'Gmail could not be read';
-    showToast(`Gmail scan error: ${msg}`);
+    openFileImport(withImportHint(`Gmail scan error: ${msg}`));
   } finally {
     scanInProgress = false;
   }
@@ -2042,6 +2091,10 @@ function bindAccountEvents(): void {
   document.getElementById('continueGuestBtn')?.addEventListener('click', continueAsGuest);
   document.getElementById('allowGmailBtn')?.addEventListener('click', startGmailAllow);
   document.getElementById('skipGmailBtn')?.addEventListener('click', skipGmail);
+  document.getElementById('importInsteadBtn')?.addEventListener('click', importInsteadOfGmail);
+  document.getElementById('authGmailNote')?.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[data-import-instead]')) importInsteadOfGmail();
+  });
   document.getElementById('authGateNote')?.addEventListener('click', (e) => {
     if (!(e.target as HTMLElement).closest('[data-copy-link]')) return;
     const link = window.location.href.split('#')[0];
@@ -2103,7 +2156,7 @@ async function initAccount(): Promise<void> {
       if (outcome.error.code !== 'access_denied' || outcome.intent !== 'signin') setNote('authGateNote', msg);
     } else if (outcome.intent === 'gmail-allow') {
       showGate('gmail');
-      setNote('authGmailNote', msg);
+      setNote('authGmailNote', importInsteadNoteHtml(outcome.error.message));
     } else {
       showGateIfNeeded();
       showToast(outcome.error.message);
@@ -2768,8 +2821,9 @@ function bindEvents(): void {
   });
 
   // Scanner Controls
-  document.getElementById('toggleManualFallbackBtn')?.addEventListener('click', () => {
-    document.getElementById('manualFallbackBody')?.classList.toggle('hidden');
+  document.getElementById('toggleManualFallbackBtn')?.addEventListener('click', (e) => {
+    const open = !document.getElementById('manualFallbackBody')?.classList.toggle('hidden');
+    (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(open));
   });
   document.getElementById('addKeywordBtn')?.addEventListener('click', addScanKeyword);
   document.getElementById('newKeywordInput')?.addEventListener('keydown', (e) => {
@@ -2896,46 +2950,41 @@ function bindEvents(): void {
     const input = e.target as HTMLInputElement;
     const files = Array.from(input.files || []);
     if (!files.length) return;
-    showToast(`Scanning ${files.length} file${files.length > 1 ? 's' : ''} locally...`);
-    const results: ScannedCandidate[] = [];
-    for (const file of files) {
-      try {
-        if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
-          const buf = new Uint8Array(await file.arrayBuffer());
-          const pdfText = await extractTextFromPdfBytes(buf);
-          results.push(
-            ...parseEmailText(
-              pdfText,
-              file.name,
-              state.flights,
-              AIRPORTS,
-              AIRLINES,
-              state.todayIso,
-              state.passengerFilter
-            )
-          );
-        } else {
-          const txt = await file.text();
-          results.push(
-            ...parseEmailText(
-              txt,
-              file.name,
-              state.flights,
-              AIRPORTS,
-              AIRLINES,
-              state.todayIso,
-              state.passengerFilter
-            )
-          );
-        }
-      } catch {
-        // skip unreadable file
-      }
+    if (scanInProgress) {
+      showToast('A scan is already running. Wait for it to finish.');
+      input.value = '';
+      return;
     }
-    state.scannedCandidates = prepareScanCandidates(results);
-    renderScanResults();
-    showToast(`Scanned ${files.length} file${files.length > 1 ? 's' : ''}: ${results.length} flight(s) found`);
-    input.value = '';
+    scanInProgress = true;
+    try {
+      setScanProgress(true, 'Loading worldwide airport & airline catalog...', 2);
+      await waitForCatalogs();
+      const scanPdfToggle = document.getElementById('scanPdfToggle') as HTMLInputElement | null;
+      const { candidates, stats } = await importEmailFiles(
+        files,
+        { extractPdfText: extractTextFromPdfBytes },
+        {
+          keywords: state.scanKeywords,
+          scanPdfs: scanPdfToggle ? scanPdfToggle.checked : true,
+          existingFlights: state.flights,
+          airports: AIRPORTS,
+          airlines: AIRLINES,
+          todayIso: state.todayIso,
+          passengerFilter: state.passengerFilter,
+          onProgress: (text, pct) => setScanProgress(true, text, pct)
+        }
+      );
+      state.scannedCandidates = prepareScanCandidates(candidates);
+      renderScanResults();
+      window.setTimeout(() => setScanProgress(false), 1200);
+      showToast(fileImportSummary(stats, state.scannedCandidates.length));
+    } catch {
+      setScanProgress(false);
+      showToast(files.length > 1 ? 'These files could not be read' : `${files[0].name} could not be read`);
+    } finally {
+      scanInProgress = false;
+      input.value = '';
+    }
   });
 
   document.getElementById('scanResultsList')?.addEventListener('input', (e) => {
