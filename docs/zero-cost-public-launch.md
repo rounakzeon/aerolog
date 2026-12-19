@@ -21,7 +21,7 @@ Researched on 19 December 2026 from the code in this repository and from Google'
 | Part | What the code uses | Who pays | Limit that matters |
 | --- | --- | --- | --- |
 | Hosting | GitHub Pages, built and deployed by `.github/workflows/deploy.yml` | Free for public repositories on GitHub Free | 1 GB per site (the build is 4.2 MB); 100 GB a month bandwidth (a soft limit) |
-| Server | None. `server.js` only serves `dist/` locally for `npm start` and is never deployed | — | — |
+| Server | None. `server.cjs` only serves `dist/` locally for `npm start` and is never deployed | — | — |
 | User data | IndexedDB and localStorage on the device (`src/storage/db.ts`) | The user's device | Browser storage |
 | Backup | Drive `appDataFolder`, scope `drive.appdata` (`src/services/gmailSync.ts`) | The user's own Drive storage | `drive.appdata` is a **non-sensitive** scope |
 | Sign-in | Google Identity Services token flow with `openid email profile` (`src/auth/oauthCore.ts`) | Free | Non-sensitive scopes |
