@@ -11,7 +11,10 @@ import {
 import { base64UrlToBytes, collectGmailMessageParts, decodeBytes, type GmailMessagePart } from './gmailMessage';
 
 export const GMAIL_API = 'https://gmail.googleapis.com/gmail/v1/users/me';
-/** Parallel message downloads; Gmail allows ~50 message reads/second per user, 429s back off. */
+/**
+ * Parallel message downloads. Google allows 6,000 quota units per user per minute (a full message
+ * read costs 60), so gmailSync paces requests once Gmail reports a rate limit.
+ */
 const CONCURRENCY = 10;
 
 export interface CachedScan {

@@ -10,40 +10,7 @@ import { AeroDB } from '../storage/db';
 import { buildGmailFlightQuery, getTodayIso, validateFlightRecord } from '../utils/flightMath';
 import { extractTextFromPdfBytes } from '../parsers/pdfParser';
 import { GMAIL_API, GmailAuthError, runGmailScan, type CachedScan, type GmailScanStats } from './gmailScanCore';
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-async function isRateLimited(res: Response): Promise<boolean> {
-  if (res.status === 429) return true;
-  if (res.status !== 403) return false;
-  try {
-    const body = (await res.clone().json()) as { error?: { errors?: Array<{ reason?: string }> } };
-    return (body.error?.errors || []).some((e) => /rateLimit|quota|backendError/i.test(String(e.reason || '')));
-  } catch {
-    return false;
-  }
-}
-
-/** fetch() with retries on network errors, 429/403 rate limits and 5xx, honouring Retry-After. */
-export async function fetchWithBackoff(url: string, options: RequestInit, maxRetries = 4): Promise<Response> {
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      const res = await fetch(url, options);
-      const retryable = res.status >= 500 || (await isRateLimited(res));
-      if (!retryable || attempt === maxRetries) return res;
-      const retryAfter = Number(res.headers.get('retry-after'));
-      await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 600 * Math.pow(2, attempt));
-    } catch (err) {
-      lastError = err;
-      if (attempt === maxRetries) break;
-      await sleep(600 * Math.pow(2, attempt));
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('Network error while contacting Gmail');
-}
+import { createGmailRateLimiter, fetchWithBackoff, gmailQuotaCost } from './gmailRateLimit';
 
 export interface GmailScanParams {
   accessToken: string;
@@ -63,8 +30,10 @@ export async function executeLiveGmailScan(
 ): Promise<{ email: string; candidates: ScannedCandidate[]; stats: GmailScanStats }> {
   const { accessToken, scanRange, onProgress } = params;
   const headers = { Authorization: `Bearer ${accessToken}` };
+  const limiter = createGmailRateLimiter();
   const fetchJson = async <T>(url: string): Promise<T> => {
-    const res = await fetchWithBackoff(url, { headers });
+    await limiter.take(gmailQuotaCost(url));
+    const res = await fetchWithBackoff(url, { headers }, 4, () => limiter.slowDown());
     if (res.status === 401) throw new GmailAuthError();
     if (!res.ok) throw new Error(`Gmail request failed (${res.status})`);
     return (await res.json()) as T;
