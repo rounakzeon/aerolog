@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium, type Browser, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
-import { makeTar, makeZip } from '../src/parsers/__fixtures__/node/archives';
-import { AIR_ASTANA_HTML, AIR_ASTANA_SUBJECT } from '../src/parsers/__fixtures__/airAstanaBoardingPass';
+import { makeTar, makeTextPdf, makeZip } from '../src/parsers/__fixtures__/node/archives';
+import { AIR_ASTANA_HTML, AIR_ASTANA_PNR, AIR_ASTANA_SUBJECT } from '../src/parsers/__fixtures__/airAstanaBoardingPass';
 
 let server: PreviewServer;
 let browser: Browser;
@@ -44,6 +44,7 @@ before(async () => {
       { name: 'Takeout/Mail/All mail Including Spam and Trash.mbox', data: Buffer.from(MBOX) }
     ])
   );
+  writeFileSync(join(files, 'boarding-pass.pdf'), makeTextPdf([`Air Astana Booking Reference: ${AIR_ASTANA_PNR}`, 'FROM: AKTAU/SCO TO: ALMATY INTL/ALA', '01 Jan 2026 KC858']));
   writeFileSync(join(files, 'takeout-001.tgz'), gzipSync(makeTar([{ name: 'Takeout/Mail/All mail.mbox', data: Buffer.from(MBOX) }])));
 });
 
@@ -105,6 +106,17 @@ for (const name of ['takeout-001.zip', 'takeout-001.tgz']) {
     await page.context().close();
   });
 }
+
+test('a PDF ticket is read: the PDF reader loads when first needed', async () => {
+  const { page, problems } = await openApp();
+  const pdfChunk = page.waitForRequest((r) => /\/assets\/pdf-[^/]*\.js$/.test(r.url()), { timeout: 20000 });
+  const toast = await importFile(page, 'boarding-pass.pdf');
+  await pdfChunk;
+  assert.match(toast, /1 flight found/);
+  assert.match((await page.locator('#scanResultsList').textContent()) || '', /KC\s*858/);
+  assert.deepEqual(problems, []);
+  await page.context().close();
+});
 
 test('the import card’s arrow turns when the card opens', async () => {
   const { page } = await openApp();
