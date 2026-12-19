@@ -4,7 +4,7 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 
 | What | Where | Status |
 | --- | --- | --- |
-| Public home page with links to the app, the policy and the terms | [`docs/root-site/index.html`](root-site/index.html) → `https://rounakzeon.github.io/` | Page written; **Owner** publishes it (section 3) |
+| Public home page with links to the app, the policy and the terms | [`docs/root-site/index.html`](root-site/index.html) → `https://rounakzeon.github.io/` | Done: live from the [`rounakzeon.github.io`](https://github.com/rounakzeon/rounakzeon.github.io) repository (section 3, part A) |
 | Privacy Policy, with Google's Limited Use disclosure | [`privacy.html`](../privacy.html) → `https://rounakzeon.github.io/aerolog/privacy.html` | Done |
 | Terms of Service | [`terms.html`](../terms.html) → `https://rounakzeon.github.io/aerolog/terms.html` | Done |
 | Third-party licences (generated at build) | `https://rounakzeon.github.io/aerolog/third-party-licenses.txt` | Done |
@@ -58,11 +58,11 @@ Without this step, Google stops the app with:
 
 Google checks that a Google account which is an **Owner or Editor of the Cloud project** has verified the home page's domain in [Search Console](https://search.google.com/search-console).
 
-`github.io` is on the Public Suffix List, so your domain is `rounakzeon.github.io` itself, and Google wants its root, `https://rounakzeon.github.io/`, verified. That root is not served by this repository: a project site like this one only ever appears under `/aerolog/`. The root comes from a separate repository named exactly **`rounakzeon.github.io`**, which does not exist yet, so nothing can be verified there today.
+`github.io` is on the Public Suffix List, so your domain is `rounakzeon.github.io` itself, and Google wants its root, `https://rounakzeon.github.io/`, verified. That root is not served by this repository: a project site like this one only ever appears under `/aerolog/`. The root comes from a separate repository named exactly **`rounakzeon.github.io`**. That repository now exists and serves the home page (part A is done), so parts B and C remain.
 
 Everything below happens in the browser and takes about ten minutes.
 
-**A. Create the root site**
+**A. Create the root site** (done on 19 December 2026; repeat step 2 whenever `docs/root-site/index.html` changes)
 1. Open [github.com/new](https://github.com/new). Repository name: `rounakzeon.github.io` (exactly). Visibility: **Public**. Tick **Add a README file**. Click **Create repository**.
 2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. This is AeroLog's home page: it says what the app does, shows screenshots, explains each Google permission, and links to **Open AeroLog**, the Privacy Policy and the Terms. Its logo and screenshots load from `/aerolog/`, so they stay current with this repository. When that file changes here, copy it again.
 3. Open **Settings → Pages**. If it doesn't already say *Your site is live at https://rounakzeon.github.io/*, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, and save. Wait for the site to come up (a minute or two).

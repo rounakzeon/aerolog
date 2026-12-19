@@ -29,7 +29,7 @@ Researched on 19 December 2026 from the code in this repository and from Google'
 
 **Bandwidth in practice:** a first visit downloads about 2.5 MB (I measured the gzip size of the 23 files the service worker precaches; GitHub Pages serves them gzipped). Repeat visits come from the service worker cache. 100 GB a month is therefore room for roughly **40,000 new installs a month** before GitHub might ask you to cut usage.
 
-**Live state today:** the app answers at `https://rounakzeon.github.io/aerolog/`. The domain root `https://rounakzeon.github.io/` shows GitHub's "Site not found" page, so the Search Console domain check that Google needs has not been done yet (section 4, Phase 2).
+**Live state today:** the app answers at `https://rounakzeon.github.io/aerolog/`. Since 19 December 2026 the domain root `https://rounakzeon.github.io/` serves AeroLog's home page from the `rounakzeon.github.io` repository. The Search Console check that Google needs has not been done yet (section 4, Phase 2).
 
 ---
 
@@ -200,7 +200,7 @@ After Phase 1, the promise "anyone can sign in and use AeroLog" no longer depend
 
 ### Phase 2: apply for shared Gmail access ($0 unless Google requires the paid assessment)
 
-**Status: code done on 19 December 2026** (home page `docs/root-site/index.html` with screenshots in `public/home/`; encryption `src/storage/vault.ts`; policies in each page's `<meta>` tag, checked at build; scan report `docs/security-scan-2026-12-19.md`; plan in `docs/superpowers/plans/2026-12-19-phase-2-verification-readiness.md`). **Still yours:** publish the root site, verify it in Search Console, set Branding, and submit (items 1 and 2; `docs/publishing.md` sections 2–4).
+**Status: code done on 19 December 2026** (home page `docs/root-site/index.html` with screenshots in `public/home/`; encryption `src/storage/vault.ts`; policies in each page's `<meta>` tag, checked at build; scan report `docs/security-scan-2026-12-19.md`; plan in `docs/superpowers/plans/2026-12-19-phase-2-verification-readiness.md`). The root site is published. **Still yours:** verify it in Search Console, set Branding, and submit (items 1 and 2; `docs/publishing.md` sections 2–4).
 
 1. ✅ (page written; publishing it is yours) **Home page that passes Google's rules:** turn the `rounakzeon.github.io` root site into a real home page instead of a redirect. It should say what AeroLog does, show a couple of screenshots, and link to the Privacy Policy, the Terms of Service and an "Open AeroLog" button. Use `https://rounakzeon.github.io/` as the **Application home page** in Branding. The verified Search Console property and the home page then match exactly, and the policy stays on the same domain (`/aerolog/privacy.html`). The app itself doesn't move, so the OAuth origins, redirect URI and installed apps are unaffected. `docs/publishing.md` section 3 has the repository and Search Console steps. Update its "Application home page" value and the demo-video script to match.
 2. **Brand verification, then data access verification**, with the scope justifications already written in `docs/publishing.md` section 4. In the submission, cite the "from or through a third-party server" wording. State that AeroLog has no server and that GitHub Pages serves only the app's code, never Gmail data. Ask for a written answer on whether the security assessment applies.
