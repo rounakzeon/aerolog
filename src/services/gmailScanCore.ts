@@ -43,6 +43,24 @@ export class GmailAuthError extends Error {
   }
 }
 
+/**
+ * Gmail answered 403 for a reason other than its rate limits (those are retried before this). With a
+ * person's own key this usually means the Gmail API is not turned on for its project.
+ */
+export class GmailForbiddenError extends Error {
+  constructor(message = 'Gmail refused access') {
+    super(message);
+    this.name = 'GmailForbiddenError';
+  }
+}
+
+/** Turns a failed Gmail API answer into the error the scan reports. */
+export function checkGmailResponse(res: { status: number; ok: boolean }): void {
+  if (res.status === 401) throw new GmailAuthError();
+  if (res.status === 403) throw new GmailForbiddenError();
+  if (!res.ok) throw new Error(`Gmail request failed (${res.status})`);
+}
+
 export interface GmailScanOptions {
   email: string;
   query: string;

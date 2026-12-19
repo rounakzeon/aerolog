@@ -10,7 +10,7 @@ import { AeroDB, getDeviceVault } from '../storage/db';
 import { sealScanCache } from './sealedScanCache';
 import { buildGmailFlightQuery, getTodayIso, validateFlightRecord } from '../utils/flightMath';
 import { extractTextFromPdfBytes } from '../parsers/pdfParser';
-import { GMAIL_API, GmailAuthError, runGmailScan, type GmailScanStats } from './gmailScanCore';
+import { GMAIL_API, GmailForbiddenError, checkGmailResponse, runGmailScan, type GmailScanStats } from './gmailScanCore';
 import { createGmailRateLimiter, fetchWithBackoff, gmailQuotaCost } from './gmailRateLimit';
 
 export interface GmailScanParams {
@@ -35,13 +35,13 @@ export async function executeLiveGmailScan(
   const fetchJson = async <T>(url: string): Promise<T> => {
     await limiter.take(gmailQuotaCost(url));
     const res = await fetchWithBackoff(url, { headers }, 4, () => limiter.slowDown());
-    if (res.status === 401) throw new GmailAuthError();
-    if (!res.ok) throw new Error(`Gmail request failed (${res.status})`);
+    checkGmailResponse(res);
     return (await res.json()) as T;
   };
 
   onProgress(true, 'Reading connected Gmail profile...', 10);
-  const prof = await fetchJson<{ emailAddress?: string }>(`${GMAIL_API}/profile`).catch(() => {
+  const prof = await fetchJson<{ emailAddress?: string }>(`${GMAIL_API}/profile`).catch((err) => {
+    if (err instanceof GmailForbiddenError) throw err;
     throw new Error('Could not fetch Gmail profile');
   });
   const email = prof.emailAddress || 'Connected Gmail';

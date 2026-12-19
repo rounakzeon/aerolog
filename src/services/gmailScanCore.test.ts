@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GmailAuthError, runGmailScan, type CachedScan, type GmailScanDeps } from './gmailScanCore';
+import { GmailAuthError, GmailForbiddenError, checkGmailResponse, runGmailScan, type CachedScan, type GmailScanDeps } from './gmailScanCore';
 import { CURATED_AIRPORTS } from '../data/airports';
 import { CURATED_AIRLINES } from '../data/airlines';
 import { AIR_ASTANA_HTML, AIR_ASTANA_SUBJECT } from '../parsers/__fixtures__/airAstanaBoardingPass';
@@ -136,4 +136,14 @@ test('Token expiry mid-scan stops cleanly, keeps progress, and the next scan res
   assert.ok(resumed.stats.fromCache >= 690);
   assert.ok(g.messageUrlCount() - before <= 3000 - 690, 'already-scanned emails are not downloaded again');
   assert.deepEqual(resumed.candidates.map(summary), ['KC 858 SCO-ALA 2026-01-01']);
+});
+
+test("Gmail's answer: 401 means expired, 403 means refused, other failures keep their status", () => {
+  assert.throws(() => checkGmailResponse({ status: 401, ok: false }), GmailAuthError);
+  assert.throws(() => checkGmailResponse({ status: 403, ok: false }), GmailForbiddenError);
+  assert.throws(
+    () => checkGmailResponse({ status: 500, ok: false }),
+    (err: unknown) => err instanceof Error && !(err instanceof GmailForbiddenError) && /\(500\)/.test(err.message)
+  );
+  assert.doesNotThrow(() => checkGmailResponse({ status: 200, ok: true }));
 });
