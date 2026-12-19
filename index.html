@@ -55,6 +55,13 @@
 
   <!-- Main Content Shell -->
   <main class="mx-auto max-w-6xl px-3 pt-3 pb-24 sm:px-6 sm:pb-28">
+    <!-- Shown once to people who used the app before it was renamed (src/pwa/renameNotice.ts) -->
+    <div id="renameNotice" role="status" class="hidden mb-3 rounded-2xl border border-sky-500/40 bg-sky-950/40 p-3 text-xs leading-relaxed text-slate-200">
+      <div class="flex items-start gap-3">
+        <p class="flex-1"><strong class="text-white">New name: StubAtlas (formerly AeroLog)</strong>, now at <span class="font-mono-code text-sky-200">rounakzeon.github.io/stubatlas</span>. Your flights and settings are all here. If you added the app to your home screen, add it again from this page and remove the old icon.</p>
+        <button id="renameNoticeClose" type="button" class="shrink-0 rounded-lg border border-slate-600 px-2.5 py-1 font-semibold text-white hover:border-sky-400">Got it</button>
+      </div>
+    </div>
 
     <!-- Compact KPI Strip -->
     <section aria-label="Flight Summary Stats" class="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">

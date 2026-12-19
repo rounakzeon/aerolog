@@ -124,6 +124,25 @@ test('the import card’s arrow turns when the card opens', async () => {
   await page.context().close();
 });
 
+test('someone who used AeroLog sees the new-name notice once; a new visitor never does', async () => {
+  const returning = await openApp({ aerolog_guest_v1: '1' });
+  const notice = returning.page.locator('#renameNotice');
+  await notice.waitFor({ state: 'visible' });
+  assert.match((await notice.textContent()) || '', /StubAtlas \(formerly AeroLog\)/);
+  await returning.page.click('#renameNoticeClose');
+  await notice.waitFor({ state: 'hidden' });
+  await returning.page.reload();
+  await returning.page.locator('#continueGuestBtn').or(returning.page.locator('nav')).first().waitFor();
+  assert.equal(await notice.isVisible(), false);
+  assert.deepEqual(returning.problems, []);
+  await returning.page.context().close();
+
+  const fresh = await openApp();
+  await fresh.page.locator('#continueGuestBtn').waitFor();
+  assert.equal(await fresh.page.locator('#renameNotice').isVisible(), false);
+  await fresh.page.context().close();
+});
+
 test('the privacy policy and terms load', async () => {
   const context = await browser.newContext();
   const page = await context.newPage();

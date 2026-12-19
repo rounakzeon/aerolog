@@ -115,6 +115,7 @@ import { WorldMapController, cabinChipHtml, renderRouteListHtml } from './map/wo
 import { normalizeCabin } from './data/cabins';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
 import { fileImportSummary, importEmailFiles } from './services/fileImport';
+import { takeRenameNotice } from './pwa/renameNotice';
 import { attachAutocomplete } from './components/autocomplete';
 import {
   applyAirportEdit,
@@ -3445,7 +3446,23 @@ function bindEvents(): void {
   });
 }
 
+/** Tells someone who used the app as AeroLog, once, about its new name and address. */
+function showRenameNoticeOnce(): void {
+  let storage: Storage;
+  try {
+    storage = window.localStorage;
+  } catch {
+    return;
+  }
+  if (!takeRenameNotice(storage)) return;
+  const notice = document.getElementById('renameNotice');
+  notice?.classList.remove('hidden');
+  document.getElementById('renameNoticeClose')?.addEventListener('click', () => notice?.classList.add('hidden'));
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
+  // before anything is saved, so only data from earlier visits counts
+  showRenameNoticeOnce();
   createIcons({ icons: APP_ICONS });
   updateCatalogStatusBanner();
   renderCountryOptions();
