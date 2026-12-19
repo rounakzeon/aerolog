@@ -74,11 +74,11 @@ import {
   STORAGE_KEYS,
   adoptDeviceDataInto,
   eraseAccountData,
-  readLocalJson,
+  loadUserValue,
   readLocalString,
   removeLegacyClientId,
+  saveUserValue,
   setStorageAccount,
-  writeLocalJson,
   writeLocalString
 } from './storage/db';
 import {
@@ -199,31 +199,21 @@ async function waitForCatalogs(timeoutMs = 20000): Promise<void> {
   ]);
 }
 
-function loadInitialFlightsSync(): FlightRecord[] {
-  const local = readLocalJson<unknown[]>(STORAGE_KEYS.FLIGHTS);
-  if (Array.isArray(local)) {
-    const flights = local.map(validateFlightRecord).filter((f): f is FlightRecord => f !== null);
-    // Older versions stored other cabin names ("Basic Economy", "Private / Charter"); save the
-    // four-class value so stored data and backups match what the app shows.
-    const hasOldCabin = local.some(
-      (raw) => raw !== null && typeof raw === 'object' && (raw as { cabin?: unknown }).cabin !== normalizeCabin((raw as { cabin?: unknown }).cabin)
-    );
-    if (hasOldCabin) writeLocalJson(STORAGE_KEYS.FLIGHTS, flights);
-    return flights;
-  }
-  // new users start with an empty log
-  return [];
+/** Flights as stored, validated; `rewrite` when older versions' cabin names need saving in the new form. */
+function parseStoredFlights(raw: unknown): { flights: FlightRecord[]; rewrite: boolean } {
+  if (!Array.isArray(raw)) return { flights: [], rewrite: false }; // new users start with an empty log
+  const flights = raw.map(validateFlightRecord).filter((f): f is FlightRecord => f !== null);
+  // Older versions stored other cabin names ("Basic Economy", "Private / Charter"); save the
+  // four-class value so stored data and backups match what the app shows.
+  const rewrite = raw.some(
+    (r) => r !== null && typeof r === 'object' && (r as { cabin?: unknown }).cabin !== normalizeCabin((r as { cabin?: unknown }).cabin)
+  );
+  return { flights, rewrite };
 }
 
-function loadInitialAccountsSync(): ConnectedAccount[] {
-  const local = readLocalJson<ConnectedAccount[]>(STORAGE_KEYS.ACCOUNTS);
-  return Array.isArray(local) ? local : [];
-}
-
-function loadInitialKeywordsSync(): ScanKeywords {
-  const local = readLocalJson<ScanKeywords>(STORAGE_KEYS.KEYWORDS);
-  if (local && Array.isArray(local.tickets) && Array.isArray(local.airlines)) {
-    return { tickets: local.tickets, airlines: local.airlines };
+function parseStoredKeywords(raw: ScanKeywords | null): ScanKeywords {
+  if (raw && Array.isArray(raw.tickets) && Array.isArray(raw.airlines)) {
+    return { tickets: raw.tickets, airlines: raw.airlines };
   }
   return {
     tickets: DEFAULT_SCAN_KEYWORDS.tickets.slice(),
@@ -231,22 +221,17 @@ function loadInitialKeywordsSync(): ScanKeywords {
   };
 }
 
-function loadInitialPassengerFilterSync(): PassengerFilterConfig {
-  const local = readLocalJson<PassengerFilterConfig>(STORAGE_KEYS.PASSENGER_FILTER);
-  if (local && typeof local.enabled === 'boolean' && typeof local.keyword === 'string') {
-    return { enabled: local.enabled, keyword: local.keyword };
+function parseStoredPassengerFilter(raw: PassengerFilterConfig | null): PassengerFilterConfig {
+  if (raw && typeof raw.enabled === 'boolean' && typeof raw.keyword === 'string') {
+    return { enabled: raw.enabled, keyword: raw.keyword };
   }
   return { enabled: false, keyword: '' };
 }
 
-function loadInitialDismissedPairsSync(): string[] {
-  const local = readLocalJson<string[]>(STORAGE_KEYS.DISMISSED_DUPLICATES);
-  return Array.isArray(local) ? local.filter((x): x is string => typeof x === 'string') : [];
-}
-
 const state = {
   todayIso: getTodayIso(),
-  flights: loadInitialFlightsSync(),
+  // filled from the device's (encrypted) storage by loadUserState() before the first render
+  flights: [] as FlightRecord[],
   activeTab: 'map' as 'map' | 'flights' | 'airlines' | 'scanner',
   mapFilter: 'all' as 'all' | 'past' | 'upcoming',
   mapAirlineFilter: null as string | null,
@@ -259,10 +244,11 @@ const state = {
   selectedCountry: 'IN',
   airlineChecklistFilter: 'yet' as 'yet' | 'flown' | 'all' | 'legacy',
   scannedCandidates: [] as ScannedCandidate[],
-  connectedAccounts: loadInitialAccountsSync(),
-  scanKeywords: loadInitialKeywordsSync(),
-  passengerFilter: loadInitialPassengerFilterSync(),
-  dismissedDuplicatePairs: loadInitialDismissedPairsSync(),
+  connectedAccounts: [] as ConnectedAccount[],
+  scanKeywords: parseStoredKeywords(null),
+  passengerFilter: parseStoredPassengerFilter(null),
+  dismissedDuplicatePairs: [] as string[],
+  airportCorrections: {} as AirportCorrections,
   ambiguousGroups: [] as AmbiguousDuplicateGroup[],
   selectedDuplicateIds: new Set<string>(),
   seenGroupIds: new Set<string>()
@@ -283,31 +269,59 @@ function showToast(msg: string): void {
   }, 2800);
 }
 
+/**
+ * False until this account's data has been read from the device: saving before then would write
+ * the empty start-up state over the user's log.
+ */
+let userStateLoaded = false;
+
 function saveFlights(): void {
+  if (!userStateLoaded) return;
   writeLocalString(STORAGE_KEYS.SEEDED, '1');
-  writeLocalJson(STORAGE_KEYS.FLIGHTS, state.flights);
-  void AeroDB.set('kv', STORAGE_KEYS.SEEDED, '1');
-  void AeroDB.set('kv', STORAGE_KEYS.FLIGHTS, state.flights);
+  void saveUserValue(STORAGE_KEYS.FLIGHTS, state.flights);
 }
 
 function saveAccounts(): void {
-  writeLocalJson(STORAGE_KEYS.ACCOUNTS, state.connectedAccounts);
-  void AeroDB.set('kv', STORAGE_KEYS.ACCOUNTS, state.connectedAccounts);
+  if (userStateLoaded) void saveUserValue(STORAGE_KEYS.ACCOUNTS, state.connectedAccounts);
 }
 
 function saveScanKeywords(): void {
-  writeLocalJson(STORAGE_KEYS.KEYWORDS, state.scanKeywords);
-  void AeroDB.set('kv', STORAGE_KEYS.KEYWORDS, state.scanKeywords);
+  if (userStateLoaded) void saveUserValue(STORAGE_KEYS.KEYWORDS, state.scanKeywords);
 }
 
 function saveDismissedDuplicates(): void {
-  writeLocalJson(STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
-  void AeroDB.set('kv', STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
+  if (userStateLoaded) void saveUserValue(STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
 }
 
 function savePassengerFilter(): void {
-  writeLocalJson(STORAGE_KEYS.PASSENGER_FILTER, state.passengerFilter);
-  void AeroDB.set('kv', STORAGE_KEYS.PASSENGER_FILTER, state.passengerFilter);
+  if (userStateLoaded) void saveUserValue(STORAGE_KEYS.PASSENGER_FILTER, state.passengerFilter);
+}
+
+function saveAirportCorrections(): void {
+  if (userStateLoaded) void saveUserValue(STORAGE_KEYS.AIRPORT_CORRECTIONS, state.airportCorrections);
+}
+
+/** Reads the current account's data from the device (decrypting it, and sealing older plain data). */
+async function loadUserState(): Promise<void> {
+  userStateLoaded = false;
+  const keys = { ...STORAGE_KEYS };
+  const [flights, accounts, keywords, passengerFilter, dismissed, corrections] = await Promise.all([
+    loadUserValue<unknown>(keys.FLIGHTS),
+    loadUserValue<ConnectedAccount[]>(keys.ACCOUNTS),
+    loadUserValue<ScanKeywords>(keys.KEYWORDS),
+    loadUserValue<PassengerFilterConfig>(keys.PASSENGER_FILTER),
+    loadUserValue<unknown>(keys.DISMISSED_DUPLICATES),
+    loadUserValue<AirportCorrections>(keys.AIRPORT_CORRECTIONS)
+  ]);
+  const parsed = parseStoredFlights(flights);
+  state.flights = parsed.flights;
+  state.connectedAccounts = Array.isArray(accounts) ? accounts : [];
+  state.scanKeywords = parseStoredKeywords(keywords);
+  state.passengerFilter = parseStoredPassengerFilter(passengerFilter);
+  state.dismissedDuplicatePairs = Array.isArray(dismissed) ? dismissed.filter((x): x is string => typeof x === 'string') : [];
+  state.airportCorrections = corrections && typeof corrections === 'object' && !Array.isArray(corrections) ? corrections : {};
+  userStateLoaded = true;
+  if (parsed.rewrite) saveFlights();
 }
 
 function syncPassengerFilterInputs(): void {
@@ -317,87 +331,6 @@ function syncPassengerFilterInputs(): void {
   if (inputEl && inputEl.value !== state.passengerFilter.keyword) {
     inputEl.value = state.passengerFilter.keyword;
   }
-}
-
-async function hydrateFromIndexedDB(): Promise<void> {
-  const [idbSeeded, idbFlights, idbAccounts, idbKeywords, idbDismissed, idbPaxFilter] = await Promise.all([
-    AeroDB.get<string>('kv', STORAGE_KEYS.SEEDED),
-    AeroDB.get<unknown[]>('kv', STORAGE_KEYS.FLIGHTS),
-    AeroDB.get<ConnectedAccount[]>('kv', STORAGE_KEYS.ACCOUNTS),
-    AeroDB.get<ScanKeywords>('kv', STORAGE_KEYS.KEYWORDS),
-    AeroDB.get<string[]>('kv', STORAGE_KEYS.DISMISSED_DUPLICATES),
-    AeroDB.get<PassengerFilterConfig>('kv', STORAGE_KEYS.PASSENGER_FILTER)
-  ]);
-
-  let changed = false;
-  if (idbSeeded === '1' && Array.isArray(idbFlights)) {
-    const valid = idbFlights.map(validateFlightRecord).filter((f): f is FlightRecord => f !== null);
-    // Only replace if IndexedDB has data and localStorage had no user-seeded state, or keep in sync
-    if (valid.length !== state.flights.length || JSON.stringify(valid) !== JSON.stringify(state.flights)) {
-      if (readLocalJson<unknown[]>(STORAGE_KEYS.FLIGHTS) === null) {
-        state.flights = valid;
-        writeLocalJson(STORAGE_KEYS.FLIGHTS, valid);
-        writeLocalString(STORAGE_KEYS.SEEDED, '1');
-        changed = true;
-      } else {
-        void AeroDB.set('kv', STORAGE_KEYS.FLIGHTS, state.flights);
-      }
-    }
-  } else {
-    void AeroDB.set('kv', STORAGE_KEYS.SEEDED, '1');
-    void AeroDB.set('kv', STORAGE_KEYS.FLIGHTS, state.flights);
-  }
-
-  if (Array.isArray(idbAccounts) && idbAccounts.length > 0 && state.connectedAccounts.length === 0) {
-    state.connectedAccounts = idbAccounts;
-    writeLocalJson(STORAGE_KEYS.ACCOUNTS, idbAccounts);
-    changed = true;
-  } else if (state.connectedAccounts.length > 0) {
-    void AeroDB.set('kv', STORAGE_KEYS.ACCOUNTS, state.connectedAccounts);
-  }
-
-  if (
-    idbKeywords &&
-    Array.isArray(idbKeywords.tickets) &&
-    Array.isArray(idbKeywords.airlines) &&
-    readLocalJson(STORAGE_KEYS.KEYWORDS) === null
-  ) {
-    state.scanKeywords = idbKeywords;
-    writeLocalJson(STORAGE_KEYS.KEYWORDS, idbKeywords);
-    changed = true;
-  } else {
-    void AeroDB.set('kv', STORAGE_KEYS.KEYWORDS, state.scanKeywords);
-  }
-
-  if (Array.isArray(idbDismissed) && idbDismissed.length > 0 && state.dismissedDuplicatePairs.length === 0) {
-    state.dismissedDuplicatePairs = idbDismissed;
-    writeLocalJson(STORAGE_KEYS.DISMISSED_DUPLICATES, idbDismissed);
-    changed = true;
-  } else if (state.dismissedDuplicatePairs.length > 0) {
-    void AeroDB.set('kv', STORAGE_KEYS.DISMISSED_DUPLICATES, state.dismissedDuplicatePairs);
-  }
-
-  if (
-    idbPaxFilter &&
-    typeof idbPaxFilter.enabled === 'boolean' &&
-    typeof idbPaxFilter.keyword === 'string' &&
-    readLocalJson(STORAGE_KEYS.PASSENGER_FILTER) === null
-  ) {
-    state.passengerFilter = idbPaxFilter;
-    writeLocalJson(STORAGE_KEYS.PASSENGER_FILTER, idbPaxFilter);
-    syncPassengerFilterInputs();
-  }
-
-  if (changed) {
-    renderStats();
-    mapController.drawCountries();
-    mapController.renderRoutes();
-    renderFlightsList();
-    renderAirlinesChecklist();
-    renderConnectedAccounts();
-    renderScanKeywords();
-  }
-  scheduleBackgroundDuplicateCheck();
 }
 
 function renderStats(): void {
@@ -1106,13 +1039,9 @@ function scanEditContext() {
   return { airports: AIRPORTS, existingFlights: state.flights };
 }
 
-function loadAirportCorrections(): AirportCorrections {
-  return readLocalJson<AirportCorrections>(STORAGE_KEYS.AIRPORT_CORRECTIONS) || {};
-}
-
 /** Applies airport fixes the user imported before, so a re-scan doesn't offer the wrong route again. */
 function prepareScanCandidates(list: ScannedCandidate[]): ScannedCandidate[] {
-  return applySavedAirportCorrections(list, loadAirportCorrections(), scanEditContext());
+  return applySavedAirportCorrections(list, state.airportCorrections, scanEditContext());
 }
 
 /**
@@ -1420,12 +1349,8 @@ function goToTab(tab: typeof state.activeTab): void {
 }
 
 /** Re-reads everything stored for the current account (after signing in or out) and redraws. */
-function reloadUserState(): void {
-  state.flights = loadInitialFlightsSync();
-  state.connectedAccounts = loadInitialAccountsSync();
-  state.scanKeywords = loadInitialKeywordsSync();
-  state.passengerFilter = loadInitialPassengerFilterSync();
-  state.dismissedDuplicatePairs = loadInitialDismissedPairsSync();
+async function reloadUserState(): Promise<void> {
+  await loadUserState();
   state.scannedCandidates = [];
   state.ambiguousGroups = [];
   state.selectedDuplicateIds.clear();
@@ -1440,7 +1365,7 @@ function reloadUserState(): void {
   renderScanKeywords();
   refreshAll({ skipDupCheck: true });
   renderDuplicateReview();
-  void hydrateFromIndexedDB();
+  scheduleBackgroundDuplicateCheck();
 }
 
 function initialOf(s: { name?: string; email: string }): string {
@@ -1738,7 +1663,7 @@ async function completeSignIn(token: GrantedToken): Promise<void> {
   };
   saveSession(session);
   setGuest(false);
-  reloadUserState();
+  await reloadUserState();
   if (!state.passengerFilter.keyword.trim() && profile.name) {
     // used to tell the user's own tickets from ones booked for others; the filter stays off
     state.passengerFilter.keyword = profile.name;
@@ -2054,7 +1979,7 @@ async function confirmSignOut(): Promise<void> {
   closeSignOutModal();
   closeSettingsModal();
   setScanProgress(false);
-  reloadUserState();
+  await reloadUserState();
   renderAccountUi();
   showGate('welcome');
   showToast(erase ? 'Signed out · this account’s data was removed from this device' : 'Signed out');
@@ -3141,10 +3066,8 @@ function bindEvents(): void {
     }
     const importedIds = new Set(toImport.map((c) => c.cid));
     if (toImport.some((c) => c.originalRoute)) {
-      writeLocalJson(
-        STORAGE_KEYS.AIRPORT_CORRECTIONS,
-        rememberAirportCorrections(loadAirportCorrections(), toImport)
-      );
+      state.airportCorrections = rememberAirportCorrections(state.airportCorrections, toImport);
+      saveAirportCorrections();
     }
     toImport.forEach((c) => applyScannedCandidate(c, true));
     state.scannedCandidates = state.scannedCandidates.filter((c) => !importedIds.has(c.cid));
@@ -3323,7 +3246,7 @@ function bindEvents(): void {
   });
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   createIcons({ icons: APP_ICONS });
   updateCatalogStatusBanner();
   renderCountryOptions();
@@ -3331,6 +3254,8 @@ window.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   bindAccountEvents();
   initPwaControls(showToast);
+  // the log is stored encrypted: read it before drawing anything from it
+  await loadUserState();
   renderStats();
   renderFlightsList();
   renderAirlinesChecklist();
@@ -3349,7 +3274,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  void hydrateFromIndexedDB();
   void initAccount();
   catalogSyncPromise = syncGlobalCatalogs(AIRPORTS, AIRLINES, PLANES, () => {
     updateCatalogStatusBanner();

@@ -52,7 +52,9 @@ export async function executeLiveGmailScan(
       fetchJson,
       cache: {
         loadAll: (prefix) => AeroDB.getAllWithPrefix<CachedScan>('scannedMsgs', prefix),
-        set: (key, value) => AeroDB.set('scannedMsgs', key, value)
+        set: async (key, value) => {
+          await AeroDB.set('scannedMsgs', key, value);
+        }
       },
       extractPdfText: extractTextFromPdfBytes
     },

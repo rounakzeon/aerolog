@@ -1,7 +1,15 @@
+import { createVault, isSealedBox, type KeyStore, type Vault } from './vault';
+
 /**
  * Each signed-in Google account keeps its own flights, scan settings and history on the device, so
  * signing out (or a second person signing in) never shows someone else's data. Data saved without
  * an account (guest use, or by older versions) lives under the plain key names.
+ *
+ * The values are encrypted with the device vault (see vault.ts) and stored in IndexedDB under
+ * `<key>#sealed`. Older versions kept them in plain text under `<key>` in both localStorage and
+ * IndexedDB; the first load seals them and removes the plain copies. Sealed values use their own key
+ * names so an older copy of the app still open in another tab never mistakes them for "no data" and
+ * writes over them.
  */
 const USER_KEYS = {
   FLIGHTS: 'aerolog_s24_flights_v1',
@@ -118,7 +126,8 @@ export const AeroDB = {
     }
   },
 
-  async set(store: StoreName, key: string, val: unknown): Promise<void> {
+  /** True once the value is stored; false if IndexedDB refused it (quota, private mode…). */
+  async set(store: StoreName, key: string, val: unknown): Promise<boolean> {
     try {
       const db = await this.open();
       await new Promise<void>((resolve, reject) => {
@@ -126,9 +135,29 @@ export const AeroDB = {
         tx.objectStore(store).put(val, key);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /** Stores the value only if the key is free; an existing value is kept. */
+  async add(store: StoreName, key: string, val: unknown): Promise<void> {
+    try {
+      const db = await this.open();
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(store, 'readwrite');
+        const req = tx.objectStore(store).add(val, key);
+        // the key is taken: keep what's there and let the transaction finish normally
+        req.onerror = (ev) => ev.preventDefault();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
       });
     } catch {
-      // ignore IndexedDB quota/private-mode errors
+      // IndexedDB unavailable: the vault reads no key back and stays off
     }
   },
 
@@ -252,10 +281,104 @@ export function mergeFlightLists<T extends { id: string }>(accountFlights: T[], 
   return [...accountFlights, ...deviceFlights.filter((f) => f && typeof f.id === 'string' && !ids.has(f.id))];
 }
 
-async function readBoth(key: string): Promise<unknown> {
+// ---------------------------------------------------------------- encrypted user data
+
+/** Where the device key is kept: AeroLog's own IndexedDB, next to the data it protects. */
+export const DEVICE_KEY_NAME = 'aerolog_device_key_v1';
+
+const deviceKeyStore: KeyStore = {
+  load: () => AeroDB.get('kv', DEVICE_KEY_NAME),
+  addIfAbsent: (key) => AeroDB.add('kv', DEVICE_KEY_NAME, key)
+};
+
+let vaultPromise: Promise<Vault | null> | null = null;
+
+/** This browser's vault, or null where a key can't be kept (no IndexedDB or Web Crypto). */
+export function getDeviceVault(): Promise<Vault | null> {
+  if (!vaultPromise) vaultPromise = createVault(deviceKeyStore, globalThis.crypto?.subtle);
+  return vaultPromise;
+}
+
+/** Tests only: forget the vault so the next call builds it again. */
+export function resetDeviceVaultForTests(): void {
+  vaultPromise = null;
+}
+
+export function sealedStorageKey(key: string): string {
+  return `${key}#sealed`;
+}
+
+/** Strings read synchronously at sign-in; they hold no personal data and stay in localStorage. */
+const PLAIN_FLAG_KEYS: readonly string[] = [USER_KEYS.SEEDED, USER_KEYS.GMAIL_CHOICE];
+
+const writeQueues = new Map<string, Promise<void>>();
+
+function queued(key: string, job: () => Promise<void>): Promise<void> {
+  const next = (writeQueues.get(key) || Promise.resolve()).then(job).catch(() => undefined);
+  writeQueues.set(key, next);
+  return next;
+}
+
+async function writeUserValue(key: string, value: unknown): Promise<void> {
+  const vault = await getDeviceVault();
+  if (!vault) {
+    // no encryption on this browser: keep it as older versions did (never over a sealed value,
+    // which lives under its own key)
+    writeLocalJson(key, value);
+    return;
+  }
+  if (await AeroDB.set('kv', sealedStorageKey(key), await vault.seal(value))) {
+    removeLocal(key);
+    await AeroDB.delete('kv', key);
+  } else {
+    // IndexedDB refused the write (e.g. storage full): a plain copy beats losing the change
+    writeLocalJson(key, value);
+  }
+}
+
+/** Saves one per-account value (flights, settings…): sealed where possible. Writes to a key land in call order. */
+export function saveUserValue(key: string, value: unknown): Promise<void> {
+  return queued(key, () => writeUserValue(key, value));
+}
+
+/**
+ * Reads one per-account value. A sealed value is the record; plain copies beside it (left by an
+ * older version, or by a session that couldn't encrypt) are dropped. Plain data from older versions
+ * is sealed on this first read, then its plain copies are removed.
+ */
+export async function loadUserValue<T = unknown>(key: string): Promise<T | null> {
+  await writeQueues.get(key);
+  const vault = await getDeviceVault();
   const local = readLocalJson<unknown>(key);
-  if (local !== null) return local;
-  return AeroDB.get('kv', key);
+  if (!vault) {
+    if (local !== null) return local as T;
+    const plain = await AeroDB.get('kv', key);
+    return plain === undefined || plain === null ? null : (plain as T);
+  }
+  const sealed = await AeroDB.get('kv', sealedStorageKey(key));
+  if (isSealedBox(sealed)) {
+    try {
+      const value = await vault.open<T>(sealed);
+      removeLocal(key);
+      await AeroDB.delete('kv', key);
+      return value;
+    } catch {
+      // sealed under a key this browser no longer has: fall back to any plain copy below
+    }
+  }
+  const plain = local !== null ? local : ((await AeroDB.get('kv', key)) ?? null);
+  if (plain === null) return null;
+  await saveUserValue(key, plain);
+  return plain as T;
+}
+
+/** Removes one per-account value everywhere it may be stored. */
+export function deleteUserValue(key: string): Promise<void> {
+  return queued(key, async () => {
+    removeLocal(key);
+    await AeroDB.delete('kv', key);
+    await AeroDB.delete('kv', sealedStorageKey(key));
+  });
 }
 
 /**
@@ -266,15 +389,26 @@ async function readBoth(key: string): Promise<unknown> {
 export async function adoptDeviceDataInto(sub: string): Promise<{ moved: boolean; flights: number }> {
   const target = accountNamespace(sub);
   if (!target) return { moved: false, flights: 0 };
-  const deviceFlights = await readBoth(USER_KEYS.FLIGHTS);
+  const guest = new Map<string, unknown>();
+  for (const key of PER_ACCOUNT_KEYS) {
+    guest.set(key, PLAIN_FLAG_KEYS.includes(key) ? readLocalString(key) || null : await loadUserValue(key));
+  }
+  const deviceFlights = guest.get(USER_KEYS.FLIGHTS);
   const deviceHasData =
     (Array.isArray(deviceFlights) && deviceFlights.length > 0) ||
-    PER_ACCOUNT_KEYS.some((k) => k !== USER_KEYS.FLIGHTS && k !== USER_KEYS.SEEDED && readLocalString(k) !== '');
+    PER_ACCOUNT_KEYS.some((k) => k !== USER_KEYS.FLIGHTS && k !== USER_KEYS.SEEDED && guest.get(k) !== null);
   if (!deviceHasData) return { moved: false, flights: 0 };
 
-  const accountFlights = await readBoth(target + USER_KEYS.FLIGHTS);
+  const accountFlights = await loadUserValue(target + USER_KEYS.FLIGHTS);
   const accountHasData = Array.isArray(accountFlights);
   for (const key of PER_ACCOUNT_KEYS) {
+    if (PLAIN_FLAG_KEYS.includes(key)) {
+      const value = accountHasData ? readLocalString(target + key) : (guest.get(key) as string | null);
+      if (value) writeLocalString(target + key, value);
+      removeLocal(key);
+      await AeroDB.delete('kv', key);
+      continue;
+    }
     const value =
       key === USER_KEYS.FLIGHTS
         ? mergeFlightLists(
@@ -282,15 +416,10 @@ export async function adoptDeviceDataInto(sub: string): Promise<{ moved: boolean
             (Array.isArray(deviceFlights) ? deviceFlights : []) as Array<{ id: string }>
           )
         : accountHasData
-          ? await readBoth(target + key)
-          : await readBoth(key);
-    if (value !== null && value !== undefined) {
-      if (typeof value === 'string') writeLocalString(target + key, value);
-      else writeLocalJson(target + key, value);
-      await AeroDB.set('kv', target + key, value);
-    }
-    removeLocal(key);
-    await AeroDB.delete('kv', key);
+          ? await loadUserValue(target + key)
+          : guest.get(key);
+    if (value !== null && value !== undefined) await saveUserValue(target + key, value);
+    await deleteUserValue(key);
   }
   return { moved: true, flights: Array.isArray(deviceFlights) ? deviceFlights.length : 0 };
 }
@@ -299,10 +428,7 @@ export async function adoptDeviceDataInto(sub: string): Promise<{ moved: boolean
 export async function eraseAccountData(sub: string, scannedEmails: string[] = []): Promise<void> {
   const ns = accountNamespace(sub);
   if (!ns) return;
-  for (const key of PER_ACCOUNT_KEYS) {
-    removeLocal(ns + key);
-    await AeroDB.delete('kv', ns + key);
-  }
+  for (const key of PER_ACCOUNT_KEYS) await deleteUserValue(ns + key);
   const emails = scannedEmails.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean);
   if (emails.length) {
     // scan cache keys look like "v12:pdf:someone@gmail.com:<message id>"
