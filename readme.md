@@ -45,7 +45,7 @@ Every matching email is read in full (HTML with attributes intact, plain text, P
 
 **Gmail search & caching:** built-in flight phrases are always searched and airline names only *add* matches, so mail from any airline or agency is found; there is no message cap. Results are cached per message and per parser version, so incremental scans replay earlier finds (nothing is silently skipped) and parser upgrades automatically re-read old mail. Scans run at full speed until Gmail reports a rate limit, then pace themselves to stay inside Google's per-user quota (6,000 units a minute) instead of failing messages. Optionally back up/restore your log privately to Google Drive `appDataFolder`.
 
-**Without Gmail access:** the Scan tab's **Import emails without connecting Gmail** card reads a Gmail export from [Google Takeout](https://takeout.google.com/) (`.mbox`), saved emails (`.eml`) and PDF tickets on your device; nothing is uploaded. Exports of several GB are streamed message by message with progress. Only emails that match the Gmail scan's flight search, or whose attached PDF does, are read in full; each is decoded properly (base64, quoted-printable, any charset, attachments, forwarded messages) and passed to the same flight reader the Gmail scan uses. The card has step-by-step instructions for exporting only your flight emails, and the Gmail permission step offers **Import a Gmail export instead**.
+**Without Gmail access:** the Scan tab's **Import emails without connecting Gmail** card reads a Gmail export from [Google Takeout](https://takeout.google.com/) (the `.zip` or `.tgz` as downloaded, or the `.mbox` inside it), saved emails (`.eml`) and PDF tickets on your device; nothing is uploaded. Exports of several GB are streamed message by message with progress. Only emails that match the Gmail scan's flight search, or whose attached PDF does, are read in full; each is decoded properly (base64, quoted-printable, any charset, attachments, forwarded messages) and passed to the same flight reader the Gmail scan uses. The card has step-by-step instructions for exporting only your flight emails, and the Gmail permission step offers **Import a Gmail export instead**.
 
 ---
 
@@ -55,7 +55,7 @@ This repository includes `.github/workflows/deploy.yml` configured for subpath-s
 
 1. Push to `main` (or fork the repository).
 2. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
-3. The workflow runs `npm ci`, `npm test`, and `npm run build` (`tsc --noEmit && vite build`), then publishes `./dist` to:
+3. The workflow runs `npm ci`, `npm test`, `npm run build` (`tsc --noEmit && vite build`) and the browser checks (`npm run test:e2e`, Chromium via Playwright), then publishes `./dist` to:
    ```text
    https://<your-github-username>.github.io/<your-repo-name>/
    ```
@@ -90,8 +90,9 @@ For `npm run dev`, put `VITE_GOOGLE_CLIENT_ID=<client id>` in `.env.local` and a
 
 ```bash
 npm install
-npm test      # Runs Node unit tests for math, calendar invites, and 3-tier email parser
+npm test      # Runs Node unit tests (parsers, archives, storage, sign-in logic, pages)
 npm run lint  # TypeScript type-check (tsc --noEmit)
 npm run build # Builds production PWA assets into ./dist with Vite & Workbox
+npm run test:e2e # Browser checks of ./dist in Chromium (run after build; npx playwright install chromium once)
 npm run dev   # Starts Vite dev server on http://localhost:3000
 ```
