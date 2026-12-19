@@ -4,7 +4,7 @@ import { GUEST_KEY, SESSION_KEY } from '../storage/db';
 /** The signed-in account as remembered on this device. Never holds a token. */
 export interface Session extends GoogleProfile {
   signedInAt: string;
-  /** The answer to "Allow AeroLog to scan Gmail for flights?"; unset until asked. */
+  /** The answer to "Allow StubAtlas to scan Gmail for flights?"; unset until asked. */
   gmail?: 'allowed' | 'declined';
 }
 

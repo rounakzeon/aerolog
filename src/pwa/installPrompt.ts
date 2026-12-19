@@ -40,7 +40,7 @@ export function initPwaControls(onToast: (msg: string) => void): void {
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
     installBtn?.classList.add('hidden');
-    onToast('AeroLog installed to home screen');
+    onToast('StubAtlas installed to home screen');
   });
 
   installBtn?.addEventListener('click', async () => {

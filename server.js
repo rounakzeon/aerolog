@@ -13,5 +13,5 @@ app.use((req, res) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`AeroLog server listening on http://${HOST}:${PORT}`);
+  console.log(`StubAtlas server listening on http://${HOST}:${PORT}`);
 });

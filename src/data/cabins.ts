@@ -1,5 +1,5 @@
 /**
- * The four travel classes AeroLog tracks, and the colour each one has on the map and in the log.
+ * The four travel classes StubAtlas tracks, and the colour each one has on the map and in the log.
  *
  * Colours are fixed per class (never by rank or count), so a route keeps its colour whatever the
  * map filter shows. The set was checked for colour-blind safety on the map's dark land and sea:

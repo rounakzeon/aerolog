@@ -152,7 +152,7 @@ export function chooseFlowMode(env: FlowEnvironment): FlowMode {
 
 /**
  * Google refuses sign-in inside apps' built-in browsers ("disallowed_useragent"). Detect the common
- * ones so the user can be told to open AeroLog in their normal browser instead.
+ * ones so the user can be told to open StubAtlas in their normal browser instead.
  */
 export function detectInAppBrowser(userAgent: string): string | null {
   const ua = userAgent || '';
@@ -192,7 +192,7 @@ export function describeAuthError(error: string): string {
     case 'org_internal':
       return 'This app is limited to one organization’s accounts.';
     case 'disallowed_useragent':
-      return 'Google does not allow sign-in inside this app’s built-in browser. Open AeroLog in Chrome or Safari.';
+      return 'Google does not allow sign-in inside this app’s built-in browser. Open StubAtlas in Chrome or Safari.';
     case 'client_user_mismatch':
       return 'That Google key works only for the Google account that made it.';
     case 'deleted_client':
@@ -200,7 +200,7 @@ export function describeAuthError(error: string): string {
     case 'invalid_client':
     case 'unauthorized_client':
     case 'redirect_uri_mismatch':
-      return 'Google sign-in is not set up correctly for this copy of AeroLog.';
+      return 'Google sign-in is not set up correctly for this copy of StubAtlas.';
     case 'interaction_required':
     case 'login_required':
     case 'consent_required':

@@ -1368,7 +1368,7 @@ const GMAIL_SCOPE = SCOPES.gmailRead;
 
 /**
  * The OAuth client for a Gmail request: the signed-in account's own key for its own Gmail, else
- * AeroLog's shared client while the owner keeps shared Gmail on (see auth/gmailAccess.ts).
+ * StubAtlas's shared client while the owner keeps shared Gmail on (see auth/gmailAccess.ts).
  */
 function gmailClientFor(otherAccount: boolean): GmailClientChoice | null {
   return pickGmailClient({
@@ -1472,7 +1472,7 @@ function renderAccountSection(): void {
   if (!s) {
     el.innerHTML = isGoogleSignInConfigured()
       ? `<div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3">
-          <p class="text-xs text-slate-300">You're using AeroLog without an account. Sign in to find flights in Gmail automatically and keep your flights separate from anyone else using this device.</p>
+          <p class="text-xs text-slate-300">You're using StubAtlas without an account. Sign in to find flights in Gmail automatically and keep your flights separate from anyone else using this device.</p>
           <button type="button" data-account-action="signin" class="${BTN_PRIMARY} w-full"><i data-lucide="log-in" class="h-4 w-4"></i><span>Continue with Google</span></button>
         </div>`
       : `<div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs text-slate-400">Sign-up with Google isn't switched on for this site yet, so your flights are saved on this device only.</div>`;
@@ -1531,7 +1531,7 @@ function renderGmailConnectPanel(): void {
   let html: string;
   if (s && !client) {
     html = `<div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 space-y-3">
-        <p class="text-xs text-slate-200">To read <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong>, AeroLog uses your own free Google key. Making one takes about 10 minutes, once.</p>
+        <p class="text-xs text-slate-200">To read <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong>, StubAtlas uses your own free Google key. Making one takes about 10 minutes, once.</p>
         <div class="flex flex-col gap-2 sm:flex-row">
           <button type="button" data-account-action="own-key" class="${BTN_PRIMARY} flex-1"><i data-lucide="key-round" class="h-4 w-4"></i><span>Set up my Google key</span></button>
           <button type="button" data-account-action="import-export" class="${BTN_SECONDARY}"><i data-lucide="upload" class="h-4 w-4"></i><span>Import a Gmail export</span></button>
@@ -1539,7 +1539,7 @@ function renderGmailConnectPanel(): void {
       </div>`;
   } else if (!s) {
     html = `<div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 space-y-3">
-        <p class="text-xs text-slate-200">Sign in with Google and AeroLog finds every flight booking in your Gmail.</p>
+        <p class="text-xs text-slate-200">Sign in with Google and StubAtlas finds every flight booking in your Gmail.</p>
         <button type="button" data-account-action="signin" class="${BTN_PRIMARY} w-full sm:w-auto"><i data-lucide="log-in" class="h-4 w-4"></i><span>Continue with Google</span></button>
       </div>`;
   } else if (s.gmail === 'allowed') {
@@ -1553,7 +1553,7 @@ function renderGmailConnectPanel(): void {
       </div>`;
   } else {
     html = `<div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 space-y-3">
-        <p class="text-xs text-slate-200">Let AeroLog read flight emails in <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong>. Read-only, on this device.</p>
+        <p class="text-xs text-slate-200">Let StubAtlas read flight emails in <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong>. Read-only, on this device.</p>
         <div class="flex flex-col gap-2 sm:flex-row">
           <button type="button" data-account-action="allow-gmail" class="${BTN_PRIMARY} flex-1"><i data-lucide="mail-check" class="h-4 w-4"></i><span>Allow &amp; find my flights</span></button>
           ${otherButton('Use another Gmail account')}
@@ -1615,7 +1615,7 @@ function showGate(step: GateStep, busyText = 'Signing you in…'): void {
     if (!configured) {
       setNote(
         'authGateNote',
-        'Sign-up with Google isn\'t switched on for this site yet (the site owner still needs to add a Google Client ID). Until then you can use AeroLog without an account; your flights are saved on this device.'
+        'Sign-up with Google isn\'t switched on for this site yet (the site owner still needs to add a Google Client ID). Until then you can use StubAtlas without an account; your flights are saved on this device.'
       );
     } else if (inApp) {
       setNote(
@@ -1786,7 +1786,7 @@ function startGmailAllow(): void {
 
 function afterGmailGranted(token: GrantedToken): void {
   if (!hasScope(token.scopes, GMAIL_SCOPE)) {
-    const msg = 'Gmail access was not granted. Tick the Gmail box on Google’s screen to let AeroLog find your flights.';
+    const msg = 'Gmail access was not granted. Tick the Gmail box on Google’s screen to let StubAtlas find your flights.';
     if (!document.getElementById('authGate')?.classList.contains('hidden')) {
       showGate('gmail');
       setNote('authGmailNote', importInsteadNoteHtml(msg));
@@ -1858,7 +1858,7 @@ function fileImportSummary(stats: FileImportStats, found: number): string {
   return `${head}: ${count(found, 'flight')} found${extras.map((x) => ` · ${x}`).join('')}`;
 }
 
-/** Withdraws Gmail permission: stops scanning and removes AeroLog's access at Google when this tab can. */
+/** Withdraws Gmail permission: stops scanning and removes StubAtlas's access at Google when this tab can. */
 async function turnOffGmail(): Promise<void> {
   const removedAtGoogle = hasLiveTokens();
   await revokeAllTokens();
@@ -2042,8 +2042,8 @@ function openSignOutModal(): void {
   if (body) {
     body.textContent = `Your flights stay saved on this device for ${s.email} and come back when you sign in again. ${
       hasLiveTokens()
-        ? 'AeroLog’s access to your Google account is removed.'
-        : 'To also remove the Gmail permission you gave AeroLog, use the Google Account link below.'
+        ? 'StubAtlas’s access to your Google account is removed.'
+        : 'To also remove the Gmail permission you gave StubAtlas, use the Google Account link below.'
     }`;
   }
   const erase = document.getElementById('signOutEraseToggle') as HTMLInputElement | null;
@@ -2189,7 +2189,7 @@ function removeOwnKey(): void {
   void deleteUserValue(STORAGE_KEYS.GMAIL_KEY);
   closeOwnKeyModal();
   renderAccountUi();
-  showToast('Your Google key was removed from AeroLog. To delete it at Google, delete its project in Google Cloud.');
+  showToast('Your Google key was removed from StubAtlas. To delete it at Google, delete its project in Google Cloud.');
 }
 
 function bindOwnKeyEvents(): void {
@@ -3413,7 +3413,7 @@ function bindEvents(): void {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aerolog_flights_${state.todayIso}.json`;
+    a.download = `stubatlas_flights_${state.todayIso}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

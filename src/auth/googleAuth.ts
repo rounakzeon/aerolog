@@ -8,7 +8,7 @@
  * (see tabSecrets.ts and ../storage/vault.ts).
  *
  * The OAuth client ID belongs to the app, not to the user: it is set once by whoever deploys
- * AeroLog (VITE_GOOGLE_CLIENT_ID at build time, a GitHub repository variable in CI). Users only
+ * StubAtlas (VITE_GOOGLE_CLIENT_ID at build time, a GitHub repository variable in CI). Users only
  * ever see "Continue with Google". For Gmail, a person may instead use their own key (see
  * gmailAccess.ts): each request names its client, and every token is checked against that client.
  */

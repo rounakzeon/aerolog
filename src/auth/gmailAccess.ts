@@ -1,7 +1,7 @@
 /**
  * Which Google OAuth client a Gmail request uses.
  *
- * Gmail's read-only permission is a "restricted" scope: for AeroLog's shared client Google may ask
+ * Gmail's read-only permission is a "restricted" scope: for StubAtlas's shared client Google may ask
  * for a yearly paid security assessment. So each signed-in person can instead use their own free
  * key, a Personal mode OAuth client made in their own Google Cloud project. Google needs no
  * verification for it, but it works only for the Google account that created it. The key is the
@@ -40,7 +40,7 @@ export function ownKeyErrorText(error: OwnKeyError): string {
     case 'empty':
       return 'Paste your Client ID first.';
     case 'secret':
-      return 'That is the client secret, which AeroLog never needs. Keep it private and paste the Client ID instead.';
+      return 'That is the client secret, which StubAtlas never needs. Keep it private and paste the Client ID instead.';
     default:
       return 'That is not a Client ID. It looks like 1234567890-abc123.apps.googleusercontent.com.';
   }
@@ -48,7 +48,7 @@ export function ownKeyErrorText(error: OwnKeyError): string {
 
 export interface GmailClientChoice {
   clientId: string;
-  /** true: the account's own key; false: AeroLog's shared client. */
+  /** true: the account's own key; false: StubAtlas's shared client. */
   own: boolean;
 }
 
@@ -68,7 +68,7 @@ export function pickGmailClient(o: {
   return null;
 }
 
-/** What the person enters in Google Cloud for their key, for wherever this copy of AeroLog is served. */
+/** What the person enters in Google Cloud for their key, for wherever this copy of StubAtlas is served. */
 export function ownKeySetupValues(baseUri: string): { origin: string; redirectUri: string } {
   const base = new URL(baseUri);
   return { origin: base.origin, redirectUri: new URL('oauth-callback.html', base).href };

@@ -1,6 +1,6 @@
 /**
  * oauth-callback.html: the page Google sends the user back to. It does no network calls and keeps
- * nothing: it hands Google's reply to the AeroLog window that asked for it and gets out of the way
+ * nothing: it hands Google's reply to the StubAtlas window that asked for it and gets out of the way
  * (for a redirect sign-in, through this tab's sessionStorage, encrypted).
  * The app window checks the reply (state + token audience) before using it.
  */
@@ -46,7 +46,7 @@ if (parsed && mode === 'popup') {
   }
   window.setTimeout(() => window.close(), 60);
   window.setTimeout(() => {
-    setStatus('Done. You can close this window and return to AeroLog.');
+    setStatus('Done. You can close this window and return to StubAtlas.');
   }, 900);
 } else {
   void (async () => {

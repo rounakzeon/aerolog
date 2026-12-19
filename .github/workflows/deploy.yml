@@ -1,4 +1,4 @@
-name: Deploy AeroLog to GitHub Pages
+name: Deploy StubAtlas to GitHub Pages
 
 on:
   push:

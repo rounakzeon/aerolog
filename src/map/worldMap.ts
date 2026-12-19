@@ -721,7 +721,7 @@ export class WorldMapController {
 
       fctx.fillStyle = '#38bdf8';
       fctx.font = '700 20px "Inter Variable", Inter, sans-serif';
-      fctx.fillText('AEROLOG ROUTE REPLAY', 32, 38);
+      fctx.fillText('STUBATLAS ROUTE REPLAY', 32, 38);
       fctx.fillStyle = '#94a3b8';
       fctx.font = '500 18px "Inter Variable", Inter, sans-serif';
       fctx.fillText(filterLabel, 32, 70);
@@ -813,7 +813,7 @@ export class WorldMapController {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `aerolog_replay_${fileTag ? `${fileTag}_` : ''}${getTodayIso()}.${ext}`;
+      a.download = `stubatlas_replay_${fileTag ? `${fileTag}_` : ''}${getTodayIso()}.${ext}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -842,7 +842,7 @@ export class WorldMapController {
     worldAirlinesTotalCount: number;
   }): Promise<void> {
     try {
-      this.onToast('Rendering AeroLog Share Card...');
+      this.onToast('Rendering StubAtlas Share Card...');
       const svgEl = document.getElementById('worldMapSvg') as SVGSVGElement | null;
       if (!svgEl) return;
       const vb = svgEl.viewBox.baseVal;
@@ -867,7 +867,7 @@ export class WorldMapController {
 
       ctx.fillStyle = '#38bdf8';
       ctx.font = '700 32px "Inter Variable", Inter, sans-serif';
-      ctx.fillText('AEROLOG FLIGHT RADAR', 64, 118);
+      ctx.fillText('STUBATLAS FLIGHT RADAR', 64, 118);
       ctx.fillStyle = '#ffffff';
       ctx.font = '800 62px "Inter Variable", Inter, sans-serif';
       ctx.fillText('Personal Flight Map', 64, 192);
@@ -928,14 +928,14 @@ export class WorldMapController {
 
       ctx.fillStyle = '#64748b';
       ctx.font = '500 22px monospace';
-      ctx.fillText('Generated privately on-device · AeroLog PWA', 64, 1840);
+      ctx.fillText('Generated privately on-device · StubAtlas PWA', 64, 1840);
 
       canvas.toBlob((blob) => {
         if (!blob) return;
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `aerolog_share_${getTodayIso()}.png`;
+        a.download = `stubatlas_share_${getTodayIso()}.png`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

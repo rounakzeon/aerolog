@@ -1,6 +1,6 @@
-# Publishing AeroLog for everyone
+# Publishing StubAtlas for everyone
 
-This checklist covers what Google needs before any Google user can sign in to AeroLog and allow Gmail access. The pages and app changes are already in this repository. The remaining steps are done once, by the app's owner, in Google Cloud Console and Search Console.
+This checklist covers what Google needs before any Google user can sign in to StubAtlas and allow Gmail access. The pages and app changes are already in this repository. The remaining steps are done once, by the app's owner, in Google Cloud Console and Search Console.
 
 | What | Where | Status |
 | --- | --- | --- |
@@ -12,7 +12,8 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 | Withdraw Gmail permission, delete data, revoke access | Settings → Turn off Gmail access / Sign out (and delete) / Manage access in your Google Account | Done |
 | No third-party trackers or font services | Fonts ship with the app; strict Content Security Policy | Done |
 | Data encrypted on the device; free security scans | [`src/storage/vault.ts`](../src/storage/vault.ts), [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md) | Done |
-| Gmail with each person's own free Google key, and a switch to stop offering AeroLog's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
+| Gmail with each person's own free Google key, and a switch to stop offering StubAtlas's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
+| App name changed from AeroLog to StubAtlas in Google's Branding page | Google Cloud Console (section 2, "Renaming the app") | **Owner** |
 | Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
 | Domain ownership | Google Search Console | **Owner** |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
@@ -20,7 +21,7 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 ## 1. What works before Google verifies the app
 
 - **Sign-in** (name, email, profile picture) uses non-sensitive permissions. Once **Audience → Publishing status** is **In production**, any Google user can sign up. Google's *Manage App Audience* page says sign-in that asks only for name, email and profile works for anyone even while the app is **Testing**; Gmail access in Testing works only for the test users you list, and their consent expires after 7 days.
-- **Drive backup** (`drive.appdata`, AeroLog's own hidden folder) is non-sensitive too.
+- **Drive backup** (`drive.appdata`, StubAtlas's own hidden folder) is non-sensitive too.
 - **Gmail** (`gmail.readonly`) is a *restricted* permission. Until the app is verified, people see Google's "Google hasn't verified this app" screen before they can allow it, and no more than 100 Google accounts can ever grant it. Uploading `.eml` and PDF files works for everyone without Gmail access.
 - **Gmail with a person's own Google key** works for everyone now, with no verification and no limit: **Settings → Use my own Google key** guides them through making a free Personal mode key in their own Google Cloud account (section 5).
 
@@ -32,14 +33,21 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview), open 
 
 | Field | Value |
 | --- | --- |
-| App name | `AeroLog` (it must match the name on the home page and in the policy) |
+| App name | `StubAtlas` (it must match the name on the home page and in the policy) |
 | User support email | an address you are happy to show users |
-| App logo (optional) | [`docs/brand/aerolog-logo-120.png`](brand/aerolog-logo-120.png), 120 × 120 px. A logo makes Google check your brand before it is shown, so you can add it later. |
+| App logo (optional) | [`docs/brand/stubatlas-logo-120.png`](brand/stubatlas-logo-120.png), 120 × 120 px. A logo makes Google check your brand before it is shown, so you can add it later. |
 | Application home page | `https://rounakzeon.github.io/` (the root site from section 3, which matches the verified Search Console property exactly) |
 | Application privacy policy link | `https://rounakzeon.github.io/aerolog/privacy.html` |
 | Application terms of service link | `https://rounakzeon.github.io/aerolog/terms.html` |
 | Authorized domains | `rounakzeon.github.io` |
 | Developer contact information | your email address (only Google sees it) |
+
+**Renaming the app (AeroLog → StubAtlas).** Google shows the Branding app name on its sign-in and consent screens, and brand verification checks that it matches the home page and the Privacy Policy, which now say StubAtlas. Google's [Brand verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification) page says:
+- "Branding modifications are not permitted while verification is in progress. To make branding changes, you must first cancel any ongoing verification by clicking the Cancel button."
+- "Any changes you make are saved as Draft Branding. Click the Verify Branding button to start the evaluation process." When it passes, "Click the Publish branding button to make the new branding live."
+- "Compliant verification results are valid for 7 days. If you don't publish within that timeframe, the status will change to Need to re-verify".
+
+So: if a verification is in progress, cancel it first. Set **App name** to `StubAtlas`, click **Verify Branding**, then **Publish branding** within 7 days, and only then submit (or resubmit) the Gmail verification. Until you publish, Google's screens still say AeroLog while the app says StubAtlas.
 
 **Audience:** User type **External**; Publishing status **In production**.
 
@@ -66,7 +74,7 @@ Everything below happens in the browser and takes about ten minutes.
 
 **A. Create the root site** (done on 19 December 2026; repeat step 2 whenever `docs/root-site/index.html` changes)
 1. Open [github.com/new](https://github.com/new). Repository name: `rounakzeon.github.io` (exactly). Visibility: **Public**. Tick **Add a README file**. Click **Create repository**.
-2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. This is AeroLog's home page: it says what the app does, shows screenshots, explains each Google permission, and links to **Open AeroLog**, the Privacy Policy and the Terms. Its logo and screenshots load from `/aerolog/`, so they stay current with this repository. When that file changes here, copy it again.
+2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. This is StubAtlas's home page: it says what the app does, shows screenshots, explains each Google permission, and links to **Open StubAtlas**, the Privacy Policy and the Terms. Its logo and screenshots load from `/aerolog/`, so they stay current with this repository. When that file changes here, copy it again.
 3. Open **Settings → Pages**. If it doesn't already say *Your site is live at https://rounakzeon.github.io/*, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, and save. Wait for the site to come up (a minute or two).
 
 Don't create a folder named `aerolog` in that repository: it would hide this app's address.
@@ -87,7 +95,7 @@ Sign in with the **same Google account that owns the Cloud project**, or one tha
 
 Developers report that the Cloud Console can take a while to see a new Search Console verification. If the same error comes back right after verifying, wait a few hours and resubmit.
 
-**If Google won't accept a `github.io` address.** Google's guidance discourages home pages on shared hosting platforms. Reviewers may also reject a `github.io` home page for restricted-scope (Gmail) verification even after the domain is verified. In that case use a **custom domain** (for example `aerolog.app`):
+**If Google won't accept a `github.io` address.** Google's guidance discourages home pages on shared hosting platforms. Reviewers may also reject a `github.io` home page for restricted-scope (Gmail) verification even after the domain is verified. In that case use a **custom domain** (for example `stubatlas.app`):
 1. Set it in this repository's Settings → Pages → Custom domain.
 2. Verify it in Search Console with a DNS TXT record.
 3. Update the client's origin and redirect URI, the Branding URLs, and the addresses in `privacy.html` and `terms.html`.
@@ -100,21 +108,21 @@ In **Verification centre**, submit the app. You will be asked for the following.
 
 **Why each scope is needed** (you can paste this):
 
-> **gmail.readonly** — AeroLog is a personal flight log. When the user chooses "Allow & find my flights", AeroLog searches their Gmail for airline booking confirmations, e-tickets and boarding passes. It reads those messages and their PDF attachments to extract flight details (airline, flight number, airports, dates and times, booking reference, seat) and shows them on a world map and in a flight log. The messages are read and processed entirely in the user's browser. AeroLog has no backend server and never stores, transmits or shares email content; only the extracted flight details are kept, on the user's device. Read access to message content is required because the flight details are in message bodies and attachments: `gmail.metadata` and `gmail.labels` cannot read them, and no narrower scope can. AeroLog never sends, modifies or deletes email.
+> **gmail.readonly** — StubAtlas is a personal flight log. When the user chooses "Allow & find my flights", StubAtlas searches their Gmail for airline booking confirmations, e-tickets and boarding passes. It reads those messages and their PDF attachments to extract flight details (airline, flight number, airports, dates and times, booking reference, seat) and shows them on a world map and in a flight log. The messages are read and processed entirely in the user's browser. StubAtlas has no backend server and never stores, transmits or shares email content; only the extracted flight details are kept, on the user's device. Read access to message content is required because the flight details are in message bodies and attachments: `gmail.metadata` and `gmail.labels` cannot read them, and no narrower scope can. StubAtlas never sends, modifies or deletes email.
 >
-> **drive.appdata** — optional backup. When the user taps Drive Backup, AeroLog saves one file containing their flight log in its own hidden app-data folder in the user's Drive, and reads it back when they tap Drive Restore. It cannot see any other Drive files.
+> **drive.appdata** — optional backup. When the user taps Drive Backup, StubAtlas saves one file containing their flight log in its own hidden app-data folder in the user's Drive, and reads it back when they tap Drive Restore. It cannot see any other Drive files.
 
 **A demo video** (YouTube, unlisted, in English) that shows:
-1. the home page at `https://rounakzeon.github.io/`, with its Privacy Policy and Terms links, then **Open AeroLog**;
+1. the home page at `https://rounakzeon.github.io/`, with its Privacy Policy and Terms links, then **Open StubAtlas**;
 2. clicking **Continue with Google**, with the Google window's address bar visible, including `client_id=543704686126-…`;
 3. signing in, the "Find your flights in Gmail?" screen, then **Allow & find my flights** and Google's consent screen listing read-only Gmail access;
 4. the scan running and a flight appearing, next to the email it came from;
-5. **Settings → Turn off Gmail access**, **Sign out** with "Also delete this account's flights", and AeroLog listed under [Google Account → Third-party connections](https://myaccount.google.com/connections);
+5. **Settings → Turn off Gmail access**, **Sign out** with "Also delete this account's flights", and StubAtlas listed under [Google Account → Third-party connections](https://myaccount.google.com/connections);
 6. (optional) Drive Backup and Restore.
 
-**The yearly security assessment.** Google's restricted-scope verification page ties the assessment to servers: "Every app that requests access to Google users' restricted data and has the ability to access data from or through a third-party server must go through a security assessment" and "If you store or transmit restricted scope data on servers, then you need to complete a security assessment." AeroLog has no server. Say so in the form and ask for a written answer (you can paste this):
+**The yearly security assessment.** Google's restricted-scope verification page ties the assessment to servers: "Every app that requests access to Google users' restricted data and has the ability to access data from or through a third-party server must go through a security assessment" and "If you store or transmit restricted scope data on servers, then you need to complete a security assessment." StubAtlas has no server. Say so in the form and ask for a written answer (you can paste this):
 
-> AeroLog has no server. Gmail data goes from Google's API over HTTPS straight to the user's browser and is processed there. It is never sent to, stored on or passed through any server run by the developer. GitHub Pages serves only the app's static code and never receives Gmail data. Extracted flight details stay on the user's device, encrypted at rest, unless the user saves a backup to their own Drive app-data folder. Could you confirm in writing whether the security assessment applies to AeroLog?
+> StubAtlas has no server. Gmail data goes from Google's API over HTTPS straight to the user's browser and is processed there. It is never sent to, stored on or passed through any server run by the developer. GitHub Pages serves only the app's static code and never receives Gmail data. Extracted flight details stay on the user's device, encrypted at rest, unless the user saves a backup to their own Drive app-data folder. Could you confirm in writing whether the security assessment applies to StubAtlas?
 
 Then list the security measures, which also answer Google's "encrypted at rest" requirements for restricted scopes:
 - **Least privilege.** Gmail access is `gmail.readonly` only, asked for only after the user chooses to scan. Drive access is `drive.appdata` only.
@@ -129,21 +137,21 @@ Verification usually takes a few weeks, and Google's reviewers reply by email to
 
 ## 5. If Gmail access would cost money: switch to people's own keys
 
-Phase 3 of [`zero-cost-public-launch.md`](zero-cost-public-launch.md). Do this only if Google requires the paid security assessment for AeroLog's Gmail access, or rejects it.
+Phase 3 of [`zero-cost-public-launch.md`](zero-cost-public-launch.md). Do this only if Google requires the paid security assessment for StubAtlas's Gmail access, or rejects it.
 
 Everyone can already use their own key: **Settings → Use my own Google key** (or **Set up my Google key** on the Scan tab) explains how to make a free Personal mode key in their own Google Cloud account and paste its Client ID. Gmail requests for that account then go through their key; Google needs no verification for it and applies no user limit. The guide's links and screen names come from Google's own pages: the [Personal mode onboarding page](https://console.cloud.google.com/auth/overview/personal) ([help](https://support.google.com/cloud/answer/15544987)), the Gmail API [enable link](https://console.cloud.google.com/apis/enableflow;apiid=gmail.googleapis.com) from Google's Gmail JavaScript quickstart, and the [Clients page](https://console.developers.google.com/auth/clients).
 
-To stop offering AeroLog's own Gmail access, in this order:
-1. **Switch the app.** In this GitHub repository open **Settings → Secrets and variables → Actions → Variables**, add the repository variable `SHARED_GMAIL` with the value `off`, then run **Actions → Deploy AeroLog to GitHub Pages → Run workflow**.
+To stop offering StubAtlas's own Gmail access, in this order:
+1. **Switch the app.** In this GitHub repository open **Settings → Secrets and variables → Actions → Variables**, add the repository variable `SHARED_GMAIL` with the value `off`, then run **Actions → Deploy StubAtlas to GitHub Pages → Run workflow**.
 2. **Check the live app.** After signing in there is no "Find your flights in Gmail?" screen, and the Scan tab offers **Set up my Google key** and **Import a Gmail export**.
 3. **Remove the permission from the project.** In Google Cloud Console → **Google Auth platform → Data access**, remove `…/auth/gmail.readonly` and save. What remains (sign-in and `drive.appdata`) is non-sensitive: Google needs only brand verification, with no user cap and no assessment.
-4. **Tell Google.** If a Gmail verification request is open, reply to the reviewer that AeroLog no longer asks for `gmail.readonly`, and keep the brand verification going. Section 4's Gmail text and demo-video steps 3–4 are then no longer needed.
+4. **Tell Google.** If a Gmail verification request is open, reply to the reviewer that StubAtlas no longer asks for `gmail.readonly`, and keep the brand verification going. Section 4's Gmail text and demo-video steps 3–4 are then no longer needed.
 
-People who allowed Gmail through AeroLog before keep their flights. They can make their own key or import a Gmail export, and remove AeroLog's old Gmail access under [Google Account → Third-party connections](https://myaccount.google.com/connections). To undo the switch, delete the variable (or set it to `on`) and run the workflow again.
+People who allowed Gmail through StubAtlas before keep their flights. They can make their own key or import a Gmail export, and remove StubAtlas's old Gmail access under [Google Account → Third-party connections](https://myaccount.google.com/connections). To undo the switch, delete the variable (or set it to `on`) and run the workflow again.
 
 **Not tested with a real Google account:** the Personal mode screens themselves (no account was available where this was built; the app's side was checked with Google's replies simulated). Before you rely on it, follow the guide in the app once with your own account and correct the wording in `index.html` (`ownKeyModal`) if Google's screens differ.
 
 ## 6. Keeping the pages accurate
 
 - If the app starts handling new data, uses a new Google permission or contacts a new service, update `privacy.html` (sections 2, 4 and 6) and the dates at the top before releasing it. A new use of Google data also needs new consent from users and may need re-verification.
-- The pages name the publisher (the GitHub user `rounakzeon`) and give GitHub Issues as the contact. You may want to add an email address for privacy questions, because some privacy laws expect a direct contact. If you deploy your own copy of AeroLog, put your own name, addresses and contact in both pages.
+- The pages name the publisher (the GitHub user `rounakzeon`) and give GitHub Issues as the contact. You may want to add an email address for privacy questions, because some privacy laws expect a direct contact. If you deploy your own copy of StubAtlas, put your own name, addresses and contact in both pages.

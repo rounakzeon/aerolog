@@ -25,7 +25,7 @@ function hrefs(html: string): string[] {
 test('root home page is a real page, not a redirect', () => {
   const html = read(ROOT_PAGE);
   assert.doesNotMatch(html, /http-equiv="refresh"/i);
-  assert.match(html, /<h1[^>]*>[\s\S]*AeroLog[\s\S]*<\/h1>/);
+  assert.match(html, /<h1[^>]*>[\s\S]*StubAtlas[\s\S]*<\/h1>/);
   const words = visibleText(html).split(' ').length;
   assert.ok(words >= 150, `only ${words} words of visible text`);
 });

@@ -98,7 +98,7 @@ export async function runDriveAppDataSync(
   const existingId = listData.files?.[0]?.id || null;
 
   if (mode === 'restore') {
-    if (!existingId) throw new Error('No AeroLog backup found in Google Drive yet');
+    if (!existingId) throw new Error('No StubAtlas backup found in Google Drive yet');
     const dl = await fetch(`https://www.googleapis.com/drive/v3/files/${existingId}?alt=media`, {
       headers
     });

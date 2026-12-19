@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "aerolog",
+      "name": "stubatlas",
       "dependencies": {
         "@tailwindcss/vite": "^4.3.5",
         "@types/d3": "^7.4.3",

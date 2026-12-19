@@ -344,7 +344,7 @@ export function buildFlightIcs(f: FlightRecord, todayIso = getTodayIso()): strin
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//AeroLog//Flight//EN',
+    'PRODID:-//StubAtlas//Flight//EN',
     'BEGIN:VEVENT',
     `UID:${cleanText(f.id)}@aerolog`,
     `DTSTART:${dtStart}`,

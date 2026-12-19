@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of "Continue with Google" for your deployment of AeroLog.
+# One-time setup of "Continue with Google" for your deployment of StubAtlas.
 #
 # Users never see or enter a client ID. The app has one OAuth client ID (yours, as the person who
 # deploys it); the deploy workflow builds it in from the GOOGLE_CLIENT_ID repository variable.
@@ -52,7 +52,7 @@ if [ -z "$SITE_URL" ]; then
   fi
 fi
 if [ -z "$SITE_URL" ]; then
-  read -r -p "Your AeroLog address (e.g. https://you.github.io/aerolog/): " SITE_URL
+  read -r -p "Your StubAtlas address (e.g. https://you.github.io/aerolog/): " SITE_URL
 fi
 case "$SITE_URL" in */) ;; *) SITE_URL="$SITE_URL/" ;; esac
 ORIGIN="$(printf '%s' "$SITE_URL" | sed -E 's#^(https?://[^/]+).*#\1#')"
@@ -88,7 +88,7 @@ fi
 if [ -z "$CLIENT_ID" ]; then
   bold "Create the OAuth client (one time)"
   echo "  1. Open $CONSOLE"
-  echo "  2. Application type: Web application. Name: AeroLog."
+  echo "  2. Application type: Web application. Name: StubAtlas."
   echo "  3. Paste the two values above, then Create. (An existing client works too: just add them.)"
   echo "  4. In Google Auth platform -> Data access, add the scopes"
   echo "     .../auth/gmail.readonly and .../auth/drive.appdata."

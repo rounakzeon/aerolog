@@ -289,7 +289,7 @@ export function mergeFlightLists<T extends { id: string }>(accountFlights: T[], 
 
 // ---------------------------------------------------------------- encrypted user data
 
-/** Where the device key is kept: AeroLog's own IndexedDB, next to the data it protects. */
+/** Where the device key is kept: StubAtlas's own IndexedDB, next to the data it protects. */
 export const DEVICE_KEY_NAME = 'aerolog_device_key_v1';
 
 const deviceKeyStore: KeyStore = {

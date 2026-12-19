@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
   <meta name="theme-color" content="#060913" />
   <meta name="description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
-  <meta property="og:title" content="AeroLog — Personal Flight & Airline Tracker" />
+  <meta property="og:title" content="StubAtlas — Personal Flight & Airline Tracker" />
   <meta property="og:description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ME+x6mOqFnfUmYtjXG5ibTOG2tY6EQhjc458zUhouAY=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self' blob:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-5YCBHgOlgMsAp5lbxejHQ0L2OBLQapF/drhH+fCPVbQ=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'self' blob:;" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <title>AeroLog — Personal Flight &amp; Airline Tracker</title>
+  <title>StubAtlas — Personal Flight &amp; Airline Tracker</title>
 </head>
 <body class="bg-[#060913] text-slate-100 antialiased selection:bg-sky-500/30">
 
@@ -26,7 +26,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">AeroLog</h1>
+            <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">StubAtlas</h1>
             <span id="offlineBadge" class="hidden items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/30">Offline</span>
           </div>
           <p class="hidden truncate text-[11px] text-slate-400 leading-tight sm:block">Personal Flight Map &amp; Airline Radar</p>
@@ -323,7 +323,7 @@
               <i data-lucide="mail-check" class="h-4 w-4 text-sky-400"></i>
               <span>Find Flights in Gmail</span>
             </h2>
-            <p class="mt-0.5 text-xs text-slate-400">AeroLog reads booking confirmations, e-tickets, attached PDFs and boarding passes, read-only and on this device. Your email is never uploaded.</p>
+            <p class="mt-0.5 text-xs text-slate-400">StubAtlas reads booking confirmations, e-tickets, attached PDFs and boarding passes, read-only and on this device. Your email is never uploaded.</p>
           </div>
         </div>
 
@@ -530,7 +530,7 @@
             <div class="space-y-2.5 border-t border-slate-800/80 px-3 pb-3 pt-3 text-xs leading-relaxed text-slate-300">
               <ol class="list-decimal space-y-2 pl-4 marker:font-semibold marker:text-sky-400">
                 <li>On a computer, open Gmail and search with <strong class="text-white">Copy Gmail Query</strong> (the button above).</li>
-                <li>Select all results (<span class="text-white">“Select all conversations that match this search”</span>), then <strong class="text-white">Label as</strong> and create a label such as <span class="font-mono-code text-sky-200">AeroLog flights</span>.</li>
+                <li>Select all results (<span class="text-white">“Select all conversations that match this search”</span>), then <strong class="text-white">Label as</strong> and create a label such as <span class="font-mono-code text-sky-200">StubAtlas flights</span>.</li>
                 <li>Go to <a href="https://takeout.google.com/" target="_blank" rel="noopener" class="font-semibold text-sky-300 underline decoration-sky-700 underline-offset-2 hover:text-sky-200">takeout.google.com</a>, choose only <strong class="text-white">Mail</strong>, pick just that label in Mail’s options, then create the export.</li>
                 <li>Google emails you a download link, usually the same day. Download it, open the <span class="font-mono-code text-sky-200">.zip</span>, and choose the <span class="font-mono-code text-sky-200">.mbox</span> file inside here.</li>
               </ol>
@@ -730,7 +730,7 @@
 
         <div class="space-y-2">
           <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Private Google Drive Backup</h3>
-          <p class="text-[11px] text-slate-400">Saved in a hidden AeroLog folder in your Google Drive that only this app can see.</p>
+          <p class="text-[11px] text-slate-400">Saved in a hidden StubAtlas folder in your Google Drive that only this app can see.</p>
           <div class="grid grid-cols-2 gap-2">
             <button id="driveBackupBtn" type="button" class="flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 py-2.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/25">
               <i data-lucide="cloud-upload" class="h-4 w-4"></i>
@@ -771,7 +771,7 @@
           <strong class="text-slate-300">Data Grounding Note:</strong> Active India airline roster reflects the 9 DGCA-verified scheduled passenger carriers. Global airport, airline, and aircraft catalogs sync in background from OurAirports &amp; OpenFlights with 14-day IndexedDB caching. Airport data: <a href="https://ourairports.com/data/" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-white">OurAirports</a> (public domain). Contains information from <a href="https://openflights.org/data.html" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-white">OpenFlights</a>, made available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-white">ODbL</a>.
         </div>
 
-        <nav aria-label="About AeroLog" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-800 pt-4 text-[11px] text-slate-400">
+        <nav aria-label="About StubAtlas" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-800 pt-4 text-[11px] text-slate-400">
           <a href="./privacy.html" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Privacy Policy</a>
           <a href="./terms.html" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Terms of Service</a>
           <a href="./third-party-licenses.txt" target="_blank" rel="noopener" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Licences</a>
@@ -785,7 +785,7 @@
   <div id="iosInstallModal" role="dialog" aria-modal="true" aria-labelledby="iosInstallTitle" class="fixed inset-0 z-50 hidden items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
     <div class="w-full max-w-sm rounded-t-3xl border border-slate-700/80 bg-[#0d1323] p-5 shadow-2xl sm:rounded-3xl">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h2 id="iosInstallTitle" class="text-base font-bold text-white">Install AeroLog on iOS</h2>
+        <h2 id="iosInstallTitle" class="text-base font-bold text-white">Install StubAtlas on iOS</h2>
         <button id="closeIosInstallBtn" type="button" aria-label="Close iOS install guide" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
           <i data-lucide="x" class="h-5 w-5"></i>
         </button>
@@ -793,7 +793,7 @@
       <ol class="mt-3 list-decimal space-y-2 pl-4 text-xs leading-relaxed text-slate-300">
         <li>Tap the <strong class="text-white">Share</strong> button in Safari's toolbar.</li>
         <li>Scroll down and tap <strong class="text-white">Add to Home Screen</strong>.</li>
-        <li>Tap <strong class="text-white">Add</strong> to launch AeroLog full-screen offline.</li>
+        <li>Tap <strong class="text-white">Add</strong> to launch StubAtlas full-screen offline.</li>
       </ol>
     </div>
   </div>
@@ -809,13 +809,13 @@
             <i data-lucide="plane" class="h-7 w-7 text-white"></i>
           </div>
           <h2 id="authGateTitle" tabindex="-1" class="mt-5 text-2xl font-bold tracking-tight text-white outline-none">Every flight you've taken, on one map</h2>
-          <p class="mt-2 text-sm leading-relaxed text-slate-400">Sign in with Google and AeroLog finds your past and upcoming flights in Gmail for you.</p>
+          <p class="mt-2 text-sm leading-relaxed text-slate-400">Sign in with Google and StubAtlas finds your past and upcoming flights in Gmail for you.</p>
 
           <button id="googleSignInBtn" type="button" class="mt-7 inline-flex h-12 w-full items-center justify-center gap-3 rounded-full border border-[#747775] bg-white px-5 text-[15px] font-medium text-[#1f1f1f] shadow-sm transition hover:bg-slate-100 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70">
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
             <span id="googleSignInLabel">Continue with Google</span>
           </button>
-          <p id="authGateHint" class="mt-2.5 text-[11px] text-slate-500">New to AeroLog? The same button creates your account.</p>
+          <p id="authGateHint" class="mt-2.5 text-[11px] text-slate-500">New to StubAtlas? The same button creates your account.</p>
 
           <div id="authGateNote" role="alert" class="mt-4 hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-left text-xs leading-relaxed text-amber-100"></div>
 
@@ -823,9 +823,9 @@
 
           <p class="mt-8 flex items-start justify-center gap-1.5 text-[11px] leading-relaxed text-slate-500">
             <i data-lucide="lock" class="mt-0.5 h-3 w-3 shrink-0"></i>
-            <span>Your flights are stored on this device. AeroLog has no server and never uploads your email.</span>
+            <span>Your flights are stored on this device. StubAtlas has no server and never uploads your email.</span>
           </p>
-          <p class="mt-3 text-[11px] leading-relaxed text-slate-500">By continuing, you agree to AeroLog's <a href="./terms.html" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">Terms of Service</a> and <a href="./privacy.html" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">Privacy Policy</a>.</p>
+          <p class="mt-3 text-[11px] leading-relaxed text-slate-500">By continuing, you agree to StubAtlas's <a href="./terms.html" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">Terms of Service</a> and <a href="./privacy.html" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">Privacy Policy</a>.</p>
         </section>
 
         <!-- Step 2 (new accounts): permission to scan Gmail -->
@@ -840,7 +840,7 @@
           <h2 id="authGmailTitle" tabindex="-1" class="mt-6 text-xl font-bold tracking-tight text-white outline-none">Find your flights in Gmail?</h2>
           <ul class="mt-4 space-y-3 text-sm text-slate-300">
             <li class="flex gap-2.5"><i data-lucide="search" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Looks only for booking confirmations, e-tickets and boarding passes.</span></li>
-            <li class="flex gap-2.5"><i data-lucide="eye" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Read-only. AeroLog can't send, change or delete email.</span></li>
+            <li class="flex gap-2.5"><i data-lucide="eye" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Read-only. StubAtlas can't send, change or delete email.</span></li>
             <li class="flex gap-2.5"><i data-lucide="smartphone" class="mt-0.5 h-4 w-4 shrink-0 text-sky-400"></i><span>Emails are read on this device and never uploaded anywhere.</span></li>
           </ul>
           <button id="allowGmailBtn" type="button" class="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-sky-500 px-5 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/25 transition hover:bg-sky-400 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70">
@@ -849,7 +849,7 @@
           </button>
           <button id="skipGmailBtn" type="button" class="mt-3 h-11 w-full rounded-full text-sm font-semibold text-slate-400 transition hover:text-white">Not now</button>
           <button id="importInsteadBtn" type="button" class="mt-1 h-9 w-full rounded-full text-xs font-semibold text-sky-300 underline decoration-sky-800 underline-offset-2 transition hover:text-sky-200">Import a Gmail export instead</button>
-          <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500">Google will ask you to confirm. You can turn this off at any time in Settings. <a href="./privacy.html#gmail" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">How AeroLog uses Gmail data</a></p>
+          <p class="mt-3 text-center text-[11px] leading-relaxed text-slate-500">Google will ask you to confirm. You can turn this off at any time in Settings. <a href="./privacy.html#gmail" target="_blank" rel="noopener" class="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">How StubAtlas uses Gmail data</a></p>
           <div id="authGmailNote" role="alert" class="mt-4 hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100"></div>
         </section>
 
@@ -873,11 +873,11 @@
         </button>
       </div>
       <div class="mt-4 space-y-4 text-xs leading-relaxed text-slate-300">
-        <p>AeroLog can read your Gmail with a free key from your own Google Cloud account instead of AeroLog's. Google doesn't need to review it, there is no user limit and nobody pays. Making one takes about 10 minutes, once.</p>
+        <p>StubAtlas can read your Gmail with a free key from your own Google Cloud account instead of StubAtlas's. Google doesn't need to review it, there is no user limit and nobody pays. Making one takes about 10 minutes, once.</p>
         <p class="text-slate-400">The key works only for the Google account that makes it, so be signed in to Google as <strong id="ownKeyAccount" class="break-all text-white"></strong> for every step.</p>
         <div id="ownKeyNote" role="alert" class="hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-amber-100"></div>
         <div id="ownKeySaved" class="hidden space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-          <p class="text-emerald-100">AeroLog uses your key for this account's Gmail: <code id="ownKeySavedId" class="break-all text-white"></code></p>
+          <p class="text-emerald-100">StubAtlas uses your key for this account's Gmail: <code id="ownKeySavedId" class="break-all text-white"></code></p>
           <button id="removeOwnKeyBtn" type="button" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20">Remove key</button>
         </div>
         <ol class="list-decimal space-y-3 pl-4 marker:text-slate-500">
@@ -890,7 +890,7 @@
             <span class="mt-1 flex items-center gap-2"><code id="ownKeyRedirect" class="min-w-0 flex-1 break-all rounded-lg bg-slate-950 px-2 py-1.5 text-slate-100"></code><button type="button" data-copy-from="ownKeyRedirect" class="shrink-0 rounded-lg border border-slate-700 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white">Copy</button></span>
             <span class="mt-2 block text-slate-400">If the page asks only for redirect URIs, add the origin afterwards: open the <a href="https://console.developers.google.com/auth/clients" target="_blank" rel="noopener noreferrer" class="text-sky-300 underline underline-offset-2">Clients page</a>, choose your key and add it under Authorized JavaScript origins.</span>
           </li>
-          <li>Accept the terms and choose <strong class="text-white">Continue</strong>. Copy the <strong class="text-white">Client ID</strong>; it ends in <code class="text-slate-100">.apps.googleusercontent.com</code>. AeroLog never needs the client secret, so keep that to yourself.</li>
+          <li>Accept the terms and choose <strong class="text-white">Continue</strong>. Copy the <strong class="text-white">Client ID</strong>; it ends in <code class="text-slate-100">.apps.googleusercontent.com</code>. StubAtlas never needs the client secret, so keep that to yourself.</li>
           <li><a href="https://console.cloud.google.com/apis/enableflow;apiid=gmail.googleapis.com" target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-300 underline underline-offset-2">Turn on the Gmail API</a> for the same project (check the project name at the top of Google's page).</li>
           <li>Paste the Client ID here.</li>
         </ol>
@@ -917,8 +917,8 @@
   <!-- ================= MODAL: SIGN OUT ================= -->
   <div id="signOutModal" role="dialog" aria-modal="true" aria-labelledby="signOutTitle" class="fixed inset-0 z-[55] hidden items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
     <div class="w-full max-w-sm rounded-t-3xl border border-slate-700/80 bg-[#0d1323] p-5 shadow-2xl sm:rounded-3xl">
-      <h2 id="signOutTitle" class="text-base font-bold text-white">Sign out of AeroLog?</h2>
-      <p id="signOutBody" class="mt-2 text-xs leading-relaxed text-slate-400">Your flights stay saved on this device for this account and come back when you sign in again. AeroLog's access to your Google account is removed.</p>
+      <h2 id="signOutTitle" class="text-base font-bold text-white">Sign out of StubAtlas?</h2>
+      <p id="signOutBody" class="mt-2 text-xs leading-relaxed text-slate-400">Your flights stay saved on this device for this account and come back when you sign in again. StubAtlas's access to your Google account is removed.</p>
       <label class="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
         <input id="signOutEraseToggle" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-600 bg-slate-950 text-rose-500 focus:ring-rose-500" />
         <span class="text-xs text-slate-300">Also delete this account's flights and settings from this device</span>
@@ -958,7 +958,7 @@
       var box = document.createElement('div');
       var h = document.createElement('p');
       h.setAttribute('style', 'margin:0 0 6px;color:#fff;font-weight:700;font-size:18px');
-      h.textContent = giveUp ? 'AeroLog could not load' : 'AeroLog is updating';
+      h.textContent = giveUp ? 'StubAtlas could not load' : 'StubAtlas is updating';
       var t = document.createElement('p');
       t.setAttribute('style', 'margin:0;color:#94a3b8');
       t.textContent = giveUp ? 'Please try again in a few minutes.' : 'This page will reload by itself in a moment.';

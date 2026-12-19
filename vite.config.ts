@@ -12,7 +12,7 @@ import { cspProblems } from './scripts/cspCheck';
  */
 function cspHashCheck(): Plugin {
   return {
-    name: 'aerolog-csp-hash-check',
+    name: 'stubatlas-csp-hash-check',
     apply: 'build',
     enforce: 'post',
     // writeBundle: Vite adds the HTML pages to the bundle late, so check what was actually written
@@ -70,8 +70,8 @@ export default defineConfig({
       ],
       manifest: {
         id: './',
-        name: 'AeroLog — Personal Flight & Airline Tracker',
-        short_name: 'AeroLog',
+        name: 'StubAtlas — Personal Flight & Airline Tracker',
+        short_name: 'StubAtlas',
         description:
           'Privacy-first world flight map, country airline checklist, and automatic Gmail & PDF flight scanner.',
         start_url: './',

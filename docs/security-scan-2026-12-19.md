@@ -1,5 +1,7 @@
 # Security scan, 19 December 2026
 
+The app was called AeroLog when these scans ran; it was renamed StubAtlas later the same day. Only the name changed.
+
 This report covers which free scans were run, on what, what they found, what was fixed, and what
 stays the way it is and why. Every tool here is free, and each scan can be run again with the
 commands at the end.

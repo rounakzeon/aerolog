@@ -1,8 +1,8 @@
 /**
- * Encryption at rest for what AeroLog keeps on the device (flights, scan results, sign-in tokens).
+ * Encryption at rest for what StubAtlas keeps on the device (flights, scan results, sign-in tokens).
  *
  * One AES-GCM 256-bit key per browser profile, made with `extractable: false`: the browser keeps the
- * key material, and no script, AeroLog's included, can read it out. The key is kept in AeroLog's own
+ * key material, and no script, StubAtlas's included, can read it out. The key is kept in StubAtlas's own
  * IndexedDB, next to the data it protects, so the two are cleared together. Each value is sealed
  * with a fresh random 12-byte IV; GCM's tag makes a changed value fail to open instead of decoding
  * to garbage.
@@ -14,7 +14,7 @@
  * only stops scripts from exporting the key; the browser still writes the key into this profile's
  * IndexedDB files, which browsers keep unencrypted (apart from any disk encryption the system
  * uses), so with effort it can be recovered from a copy.
- * Nor does it protect against code running inside AeroLog's page (that code can ask the browser to
+ * Nor does it protect against code running inside StubAtlas's page (that code can ask the browser to
  * decrypt), so the Content-Security-Policy remains the defence against injected scripts.
  */
 
