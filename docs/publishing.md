@@ -15,7 +15,7 @@ This checklist covers what Google needs before any Google user can sign in to St
 | Gmail with each person's own free Google key, and a switch to stop offering StubAtlas's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
 | New name and address in Google's settings: app name StubAtlas, links and redirect URI under `/stubatlas/` | Google Cloud Console (section 2, "Renaming the app") | Redirect URI done; app name and links: **Owner** |
 | Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
-| Domain ownership | Google Search Console | **Owner** |
+| Domain ownership: the root, `https://rounakzeon.github.io/`, verified in Search Console and used as the Branding home page | Google Search Console (section 3, parts B–C) | **Owner** |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
 
 ## 1. What works before Google verifies the app
@@ -51,7 +51,7 @@ So: if a verification is in progress, cancel it first. Set **App name** to `Stub
 
 **The new address.** The repository was renamed from `aerolog` to `stubatlas` on 19 December 2026, so the app moved from `https://rounakzeon.github.io/aerolog/` to `https://rounakzeon.github.io/stubatlas/`. Two settings follow it:
 - **Clients → your Web client → Authorized redirect URIs:** add `https://rounakzeon.github.io/stubatlas/oauth-callback.html` and save (done on 19 December 2026). Sign-in in a browser tab uses Google's own popup, which needs only the JavaScript origin (unchanged), so it keeps working. Sign-in from the installed home-screen app, and the app's own popup when Google's script can't load, fail with `redirect_uri_mismatch` until you add it. You can remove the old `/aerolog/` URI once the new one works.
-- **Branding:** the privacy policy and terms links are now under `/stubatlas/` (the table above). Change them in the same draft as the app name.
+- **Branding:** the privacy policy and terms links are now under `/stubatlas/` (the table above). Change them in the same draft as the app name. The **home page stays `https://rounakzeon.github.io/`**, the root site: don't change it to `/stubatlas/`. Google checks the home page against your Search Console properties, and only the root is set up to be verified there (section 3).
 
 The old address keeps working for people who have it: section 7.
 
@@ -71,6 +71,8 @@ The old address keeps working for people who have it: section 7.
 Without this step, Google stops the app with:
 
 > The website of your home page URL "https://rounakzeon.github.io/aerolog/" is not registered to you.
+
+or, after the move, the same message for `https://rounakzeon.github.io/stubatlas/`, followed by "Verify ownership of your home page, then wait 24 hours before retrying to allow our systems to update." Both mean the same thing: the Branding home page isn't covered by a Search Console property that you own. The fix is parts B and C below: verify the root, `https://rounakzeon.github.io/`, and make that root the Branding home page.
 
 Google checks that a Google account which is an **Owner or Editor of the Cloud project** has verified the home page's domain in [Search Console](https://search.google.com/search-console).
 
@@ -99,7 +101,7 @@ Sign in with the **same Google account that owns the Cloud project**, or one tha
 8. Back in **Google Auth platform → Branding**, check that **Authorized domains** lists `rounakzeon.github.io` and set the home page to `https://rounakzeon.github.io/`, then **Save**.
 9. In **Verification centre**, run the check again or resubmit. If you verified with a different Google account, add that account as an Owner or Editor of the Cloud project first, or add the Cloud project's owner as an **Owner** of the Search Console property (**Settings → Users and permissions**).
 
-Developers report that the Cloud Console can take a while to see a new Search Console verification. If the same error comes back right after verifying, wait a few hours and resubmit.
+Google's own message says to "wait 24 hours before retrying to allow our systems to update". So after you click **Verify** in Search Console and change the home page, wait a full day before you run the Branding check again. If the error is still there after that, check that the Search Console property is exactly `https://rounakzeon.github.io/` and that the account that verified it is an Owner or Editor of the Cloud project.
 
 **If Google won't accept a `github.io` address.** Google's guidance discourages home pages on shared hosting platforms. Reviewers may also reject a `github.io` home page for restricted-scope (Gmail) verification even after the domain is verified. In that case use a **custom domain** (for example `stubatlas.app`):
 1. Set it in this repository's Settings → Pages → Custom domain.
@@ -162,7 +164,7 @@ Anyone who made their own key before the app moved to `/stubatlas/` and signs in
 ## 6. Keeping the pages accurate
 
 - If the app starts handling new data, uses a new Google permission or contacts a new service, update `privacy.html` (sections 2, 4 and 6) and the dates at the top before releasing it. A new use of Google data also needs new consent from users and may need re-verification.
-- The pages name the publisher (the GitHub user `rounakzeon`) and give GitHub Issues as the contact. You may want to add an email address for privacy questions, because some privacy laws expect a direct contact. If you deploy your own copy of StubAtlas, put your own name, addresses and contact in both pages.
+- The pages name the publisher (the GitHub user `rounakzeon`) and give GitHub Issues as the contact. On 19 December 2026 the owner chose to keep GitHub Issues and publish no email address; if that changes, add the address to both pages. If you deploy your own copy of StubAtlas, put your own name, addresses and contact in both pages.
 
 ## 7. The old address (`/aerolog/`)
 
