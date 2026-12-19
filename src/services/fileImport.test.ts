@@ -196,3 +196,10 @@ test('progress is reported and ends at 100%', async () => {
   assert.equal(pct, 100);
   assert.match(text, /Flights\.mbox: 2 emails · 1 flight found/);
 });
+
+test('a saved text file without a Subject line stays fast on long blank runs', async () => {
+  const crafted = 'x' + '\n'.repeat(100000) + 'y';
+  const t = performance.now();
+  await importEmailFiles([file(crafted, 'saved.txt')], noPdf, options());
+  assert.ok(performance.now() - t < 1500);
+});

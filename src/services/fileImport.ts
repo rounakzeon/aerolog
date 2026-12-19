@@ -4,7 +4,7 @@
 
 import type { Airline, Airport, FlightRecord, PassengerFilterConfig, ScanKeywords, ScannedCandidate } from '../types';
 import { extractFlightLegs, finalizeCandidates, mergeExtractedLegs, type ExtractedLeg } from '../parsers/emailParser';
-import { looksLikeHtml } from '../parsers/htmlText';
+import { looksLikeHtml, subjectLine } from '../parsers/htmlText';
 import { bytesToBinaryString, parseMimeMessage, type ParsedMimeMessage } from '../parsers/mimeMessage';
 import { readMboxMessages, type MboxReadStats } from '../parsers/mboxReader';
 import { matchesFlightSearchLocally } from '../utils/flightMath';
@@ -153,11 +153,11 @@ export async function importEmailFiles(
           add(await legsOf(parseMimeMessage(bytesToBinaryString(new Uint8Array(await file.arrayBuffer()))), current));
         } else {
           const text = await file.text();
-          const subject = text.match(/^\s*Subject:\s*(.+)$/im);
+          const subject = subjectLine(text);
           const html = looksLikeHtml(text);
           add(
             extractFlightLegs(
-              { subject: subject ? subject[1] : undefined, htmlParts: html ? [text] : [], textParts: html ? [] : [text] },
+              { subject, htmlParts: html ? [text] : [], textParts: html ? [] : [text] },
               { airports: opts.airports, airlines: opts.airlines, todayIso: opts.todayIso, sourceLabel: current }
             )
           );

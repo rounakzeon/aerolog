@@ -136,7 +136,30 @@ export function tokenizeHtml(html: string): HtmlToken[] {
 }
 
 export function looksLikeHtml(raw: string): boolean {
-  return /<\s*(?:html|body|div|table|p|br|span|td|tr|a|meta|script|font|center|b|strong|h[1-6])\b[^>]*>/i.test(raw);
+  // [^<>]* rather than [^>]*: a scan from one "<" stops at the next one, so many unclosed
+  // tags cost linear time instead of quadratic.
+  return /<\s*(?:html|body|div|table|p|br|span|td|tr|a|meta|script|font|center|b|strong|h[1-6])\b[^<>]*>/i.test(raw);
+}
+
+/** The Subject header of saved email text, trimmed; undefined when there is none. */
+export function subjectLine(text: string): string | undefined {
+  // [ \t]* rather than \s*: \s also matches line breaks, which made long blank runs quadratic.
+  const m = text.match(/^[ \t]*Subject:[ \t]*(.+)$/im);
+  return m ? m[1].trim() : undefined;
+}
+
+/** Drops spaces and tabs before each line break, in linear time on long runs of them. */
+export function trimLineEnds(text: string): string {
+  // A loop, not /[ \t]+\n/g: that regex rescans a run from each of its characters (quadratic),
+  // and a lookbehind fix would not parse in Safari before 16.4.
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length - 1; i++) {
+    const line = lines[i];
+    let end = line.length;
+    while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+    lines[i] = line.slice(0, end);
+  }
+  return lines.join('\n');
 }
 
 const BLOCK_ELEMENTS = new Set([

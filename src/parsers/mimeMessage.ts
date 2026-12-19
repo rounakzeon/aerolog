@@ -6,7 +6,7 @@
 // until their declared charset is known. Use bytesToBinaryString() to make one from file bytes.
 
 import { base64UrlToBytes, decodeBytes } from '../services/gmailMessage';
-import { looksLikeHtml } from './htmlText';
+import { looksLikeHtml, subjectLine } from './htmlText';
 
 export interface MimeAttachment {
   filename: string;
@@ -298,8 +298,7 @@ export function parseMimeMessage(raw: string): ParsedMimeMessage {
     }
     // Not an email with headers (a saved page or plain text): one body, as the old upload did.
     const text = decodeBytes(binaryStringToBytes(s), 'utf-8');
-    const subject = text.match(/^\s*Subject:\s*(.+)$/im);
-    out.subject = subject ? subject[1].trim() : '';
+    out.subject = subjectLine(text) ?? '';
     if (text.trim()) (looksLikeHtml(text) ? out.htmlParts : out.textParts).push(text);
   } catch {
     // keep whatever was collected before the failure

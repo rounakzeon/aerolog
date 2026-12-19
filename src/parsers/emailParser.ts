@@ -33,6 +33,7 @@ import {
   extractJsonLdBlocks,
   extractMicrodataItems,
   looksLikeHtml,
+  subjectLine,
   toPlainText
 } from './htmlText';
 import {
@@ -588,11 +589,11 @@ export function parseEmailText(
   sentAt?: string | number
 ): ScannedCandidate[] {
   if (!rawText) return [];
-  const subjectMatch = rawText.match(/^\s*Subject:\s*(.+)$/im);
+  const subject = subjectLine(rawText);
   const isHtml = looksLikeHtml(rawText);
   return parseEmailMessage(
     {
-      subject: subjectMatch ? subjectMatch[1] : undefined,
+      subject,
       htmlParts: isHtml ? [rawText] : [],
       textParts: isHtml ? [] : [rawText],
       sentAt

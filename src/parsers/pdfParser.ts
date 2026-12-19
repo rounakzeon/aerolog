@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { trimLineEnds } from './htmlText';
 
 let workerInitialized = false;
 
@@ -29,7 +30,7 @@ export async function extractTextFromPdfBytes(uint8Array: Uint8Array): Promise<s
         pageText += item.str;
         pageText += item.hasEOL ? '\n' : ' ';
       }
-      chunks.push(pageText.replace(/[ \t]+\n/g, '\n').trim());
+      chunks.push(trimLineEnds(pageText).trim());
     }
     return chunks.join('\n');
   } catch {
