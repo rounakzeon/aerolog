@@ -171,6 +171,25 @@ export function buildGmailFlightQuery(keywords: ScanKeywords): string {
   return groups.join(' OR ');
 }
 
+const FLIGHT_WORDS = ['flight', 'flights'];
+const FLIGHT_CONTEXT_WORDS = ['booking', 'confirmation', 'confirmed', 'reservation', 'ticket', 'itinerary', 'check-in'];
+const AIRLINE_CONTEXT_WORDS = ['flight', 'booking', 'ticket', 'itinerary', 'reservation', 'pnr'];
+
+/**
+ * Local twin of buildGmailFlightQuery, for emails read from files (a Gmail export): the same three
+ * groups, matched as case-insensitive substrings of the email's text.
+ */
+export function matchesFlightSearchLocally(text: string, keywords: ScanKeywords): boolean {
+  const hay = String(text || '').toLowerCase();
+  const has = (term: string) => {
+    const t = String(term || '').trim().toLowerCase();
+    return Boolean(t) && hay.includes(t);
+  };
+  if ([...CORE_FLIGHT_SEARCH_TERMS, ...(keywords.tickets || [])].some(has)) return true;
+  if (FLIGHT_WORDS.some(has) && FLIGHT_CONTEXT_WORDS.some(has)) return true;
+  return (keywords.airlines || []).some(has) && AIRLINE_CONTEXT_WORDS.some(has);
+}
+
 export function getFlownActiveAirlinesForCountry(
   countryCode: string,
   flights: FlightRecord[],

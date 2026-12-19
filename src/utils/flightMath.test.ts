@@ -7,6 +7,7 @@ import {
   extractIataFromInput,
   haversineKm,
   isFlightUpcoming,
+  matchesFlightSearchLocally,
   normalizeManualFlightNo,
   parseCsvRow,
   validateFlightRecord
@@ -210,4 +211,17 @@ test('parseCsvRow and buildGmailFlightQuery handle quoted fields cleanly', () =>
   assert.ok(q.includes('"trip summary"}'));
   assert.ok(q.endsWith('OR ((IndiGo OR "Air India") (flight OR booking OR ticket OR itinerary OR reservation OR PNR))'));
   assert.equal((q.match(/"e-ticket"/g) || []).length, 1);
+});
+
+test('matchesFlightSearchLocally mirrors the Gmail flight search', () => {
+  const none = { tickets: [], airlines: [] };
+  assert.equal(matchesFlightSearchLocally('Your Boarding Pass Confirmation', none), true);
+  assert.equal(matchesFlightSearchLocally('Monthly newsletter: 20% off shoes', none), false);
+  assert.equal(matchesFlightSearchLocally('Your flight booking is confirmed', none), true);
+  assert.equal(matchesFlightSearchLocally('Flights on sale this weekend', none), false);
+  const vistara = { tickets: [], airlines: ['Vistara'] };
+  assert.equal(matchesFlightSearchLocally('Vistara: your ticket for Friday', vistara), true);
+  assert.equal(matchesFlightSearchLocally('Vistara: your ticket for Friday', none), false);
+  assert.equal(matchesFlightSearchLocally('Vistara lounge offers', vistara), false);
+  assert.equal(matchesFlightSearchLocally('Your TICKET NUMBER is 123', { tickets: ['ticket number'], airlines: [] }), true);
 });
