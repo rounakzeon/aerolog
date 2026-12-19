@@ -546,18 +546,18 @@ export class WorldMapController {
       return;
     }
     const token = this.replayToken;
-    // Long enough to watch each plane fly; long logs go faster so a replay stays near 45 s
-    const stepMs = Math.max(380, Math.min(1100, Math.round(45000 / sorted.length)));
+    const { airports } = this.getState();
     this.onToast(`Replaying ${sorted.length} flights chronologically...`);
     void (async () => {
       for (let step = 1; step <= sorted.length; step++) {
         if (token !== this.replayToken) return;
         const started = performance.now();
+        const stepMs = replayFlightMs(sorted[step - 1], airports);
         this.renderRoutes(sorted.slice(0, step));
         const fly = this.preparePlane(sorted, step);
         if (fly) {
           await new Promise<void>((resolve) => {
-            const flyMs = stepMs * 0.85;
+            const flyMs = stepMs * REPLAY_FLY_SHARE;
             const tick = (now: number): void => {
               if (token !== this.replayToken) return resolve();
               const t = Math.min(1, (now - started) / flyMs);
@@ -708,10 +708,6 @@ export class WorldMapController {
       return;
     }
 
-    // Each flight gets time for its plane to fly; long logs are sped up to keep the video near 45 s
-    const frameMs = Math.max(380, Math.min(1100, Math.round(45000 / sorted.length)));
-    // plane positions captured per flight (each is a full map render, so keep it modest)
-    const planeFrames = Math.max(4, Math.min(12, Math.round(frameMs / 80)));
     const total = sorted.length;
 
     const compose = (img: HTMLImageElement, step: number): void => {
@@ -730,21 +726,15 @@ export class WorldMapController {
       fctx.font = '500 18px "Inter Variable", Inter, sans-serif';
       fctx.fillText(filterLabel, 32, 70);
 
-      const f = sorted[Math.min(step, total) - 1];
-      if (f) {
-        const meta = getAirlineMeta(f.airline, st.airlines);
-        fctx.textAlign = 'right';
-        fctx.fillStyle = '#ffffff';
-        fctx.font = '700 24px "Inter Variable", Inter, sans-serif';
-        fctx.fillText(`${f.from} → ${f.to}`, W - 32, 40);
-        fctx.fillStyle = '#cbd5e1';
-        fctx.font = '500 18px "Inter Variable", Inter, sans-serif';
-        fctx.fillText(`${formatDateShort(f.date)} · ${meta.name}`, W - 32, 70);
-        fctx.fillStyle = '#64748b';
-        fctx.font = '600 15px monospace';
-        fctx.fillText(`${Math.min(step, total)} / ${total}`, W - 32, 92);
-        fctx.textAlign = 'left';
-      }
+      // Only a flight counter: no route, date or airline, so the video can be shared privately
+      fctx.textAlign = 'right';
+      fctx.fillStyle = '#ffffff';
+      fctx.font = '700 26px "Inter Variable", Inter, sans-serif';
+      fctx.fillText(`${Math.min(step, total)} / ${total}`, W - 32, 46);
+      fctx.fillStyle = '#64748b';
+      fctx.font = '600 14px "Inter Variable", Inter, sans-serif';
+      fctx.fillText('FLIGHTS', W - 32, 72);
+      fctx.textAlign = 'left';
 
       // progress bar along the bottom of the header
       fctx.fillStyle = '#f59e0b';
@@ -778,15 +768,17 @@ export class WorldMapController {
 
       for (let step = 1; step <= total; step++) {
         const started = performance.now();
+        const frameMs = replayFlightMs(sorted[step - 1], st.airports);
         if (step > 1) this.renderRoutes(sorted.slice(0, step));
         const fly = this.preparePlane(sorted, step);
-        const frames = fly ? planeFrames : 1;
+        // plane positions captured per flight (each is a full map render, so keep it modest)
+        const frames = fly ? Math.max(4, Math.round(frameMs / 70)) : 1;
         for (let i = 1; i <= frames; i++) {
           fly?.(easeInOut(i / frames));
           compose(await rasterizeMapSvg(svgEl, svgW, svgH), step);
           paint();
-          // the plane lands at ~85% of the flight's time, then the map holds briefly
-          const due = started + (fly ? frameMs * 0.85 * (i / frames) : frameMs);
+          // the plane lands just before the flight's time is up, then the map holds briefly
+          const due = started + (fly ? frameMs * REPLAY_FLY_SHARE * (i / frames) : frameMs);
           const wait = due - performance.now();
           if (wait > 0) await sleep(wait);
         }
@@ -797,17 +789,17 @@ export class WorldMapController {
       const finalMap = await rasterizeMapSvg(svgEl, svgW, svgH);
       compose(finalMap, total);
       paint();
-      await sleep(900);
+      await sleep(300);
       // then slide in the recap beside the map and hold it
       const tiles = replayStatTiles(computeReplayStats(sorted, st.airports, st.airlines, st.todayIso));
-      const slideFrames = 12;
+      const slideFrames = 9;
       for (let i = 1; i <= slideFrames; i++) {
         compose(finalMap, total);
         drawReplayStatsPanel(fctx, tiles, W, headerH, mapH, easeInOut(i / slideFrames));
         paint();
         await sleep(1000 / 30);
       }
-      await sleep(5000);
+      await sleep(2000); // the recap stays on screen for 2 s
 
       window.clearInterval(painter);
       painter = null;
@@ -1097,6 +1089,18 @@ function drawReplayStatsPanel(
     y += 50;
   });
   ctx.restore();
+}
+
+/** Share of a flight's replay time the plane spends flying; the rest is a short pause. */
+const REPLAY_FLY_SHARE = 0.9;
+
+/**
+ * Replay time for one flight: about half a second, a little shorter for short hops and
+ * longer for long-haul (0.4 s for a short domestic flight up to 0.7 s for 16,000 km).
+ */
+export function replayFlightMs(f: FlightRecord | undefined, airports: Record<string, Airport>): number {
+  const km = f ? haversineKm(f.from, f.to, airports) : 0;
+  return Math.round(Math.max(400, Math.min(700, 380 + km / 50)));
 }
 
 function easeInOut(t: number): number {
