@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readMboxMessages, type MboxMessage, type MboxReadStats } from './mboxReader';
+
+function streamOf(text: string, chunkSize: number): ReadableStream<Uint8Array> {
+  const bytes = new Uint8Array(Buffer.from(text, 'latin1'));
+  let off = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (off >= bytes.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(bytes.slice(off, off + chunkSize));
+      off += chunkSize;
+    }
+  });
+}
+
+async function collect(stream: ReadableStream<Uint8Array>, opts?: Parameters<typeof readMboxMessages>[1]) {
+  const out: MboxMessage[] = [];
+  for await (const m of readMboxMessages(stream, opts)) out.push(m);
+  return out;
+}
+
+const threeLf = [
+  'From 1@xxx Wed Dec 31 06:22:53 2025',
+  'Subject: one',
+  '',
+  'Body one',
+  'From 2@xxx Thu Jan 01 07:00:00 2026',
+  'Subject: two',
+  '',
+  'Body two',
+  'From 3@xxx Fri Jan 02 08:00:00 2026',
+  'Subject: three',
+  '',
+  'Body three',
+  ''
+].join('\n');
+
+test('splits three messages at "From " lines, whatever the chunk size', async () => {
+  for (const size of [1, 2, 3, 7, 64, 100000]) {
+    const msgs = await collect(streamOf(threeLf, size));
+    assert.equal(msgs.length, 3, `chunk ${size}`);
+    assert.deepEqual(
+      msgs.map((m) => m.raw.split('\n')[0]),
+      ['Subject: one', 'Subject: two', 'Subject: three'],
+      `chunk ${size}`
+    );
+    assert.ok(msgs[1].raw.includes('Body two'));
+    assert.ok(!msgs[0].raw.includes('From 2@'), 'separator is not part of the previous message');
+  }
+});
+
+test('CRLF files split the same way and keep their CRLF line endings', async () => {
+  const crlf = threeLf.replace(/\n/g, '\r\n');
+  for (const size of [1, 5, 100000]) {
+    const msgs = await collect(streamOf(crlf, size));
+    assert.equal(msgs.length, 3, `chunk ${size}`);
+    assert.ok(msgs[0].raw.startsWith('Subject: one\r\n\r\nBody one'), JSON.stringify(msgs[0].raw));
+  }
+});
+
+test('">From " body lines are unescaped once; "Fromage" does not start a message', async () => {
+  const text = ['From a', 'Subject: s', '', '>From the gate', '>>From x', 'Fromage is cheese', ''].join('\n');
+  const msgs = await collect(streamOf(text, 3));
+  assert.equal(msgs.length, 1);
+  assert.ok(msgs[0].raw.includes('\nFrom the gate\n'), msgs[0].raw);
+  assert.ok(msgs[0].raw.includes('\n>From x\n'), msgs[0].raw);
+  assert.ok(msgs[0].raw.includes('Fromage is cheese'));
+});
+
+test('text before the first "From " line is ignored', async () => {
+  const msgs = await collect(streamOf('garbage line\nmore\n' + threeLf, 4));
+  assert.equal(msgs.length, 3);
+  assert.ok(!msgs[0].raw.includes('garbage'));
+});
+
+test('a message over the size limit is skipped and counted; its neighbours are kept', async () => {
+  const big = 'x'.repeat(200);
+  const text = ['From 1', 'Subject: small', '', 'ok', 'From 2', 'Subject: big', '', big, 'From 3', 'Subject: last', '', 'ok', ''].join('\n');
+  const stats: MboxReadStats = { oversized: 0 };
+  const msgs = await collect(streamOf(text, 16), { maxMessageBytes: 50, stats });
+  assert.deepEqual(
+    msgs.map((m) => m.raw.split('\n')[0]),
+    ['Subject: small', 'Subject: last']
+  );
+  assert.equal(stats.oversized, 1);
+});
+
+test('bytesRead of the last message is the whole file', async () => {
+  const msgs = await collect(streamOf(threeLf, 10));
+  assert.equal(msgs[msgs.length - 1].bytesRead, Buffer.byteLength(threeLf, 'latin1'));
+});
+
+test('stopping early releases the stream', async () => {
+  const stream = streamOf(threeLf, 8);
+  for await (const m of readMboxMessages(stream)) {
+    assert.ok(m.raw.startsWith('Subject: one'));
+    break;
+  }
+  assert.equal(stream.locked, false);
+});
