@@ -83,18 +83,22 @@ export async function importEmailFiles(
     }
   };
 
-  const legsOf = async (msg: ParsedMimeMessage, label: string): Promise<ExtractedLeg[]> => {
-    const pdfTexts: string[] = [];
-    if (opts.scanPdfs) {
-      for (const pdf of msg.pdfAttachments) {
-        try {
-          const text = await deps.extractPdfText(pdf.bytes);
-          if (text) pdfTexts.push(text);
-        } catch {
-          // unreadable or password-protected PDF: the email body still counts
-        }
+  const readPdfTexts = async (msg: ParsedMimeMessage): Promise<string[]> => {
+    const texts: string[] = [];
+    if (!opts.scanPdfs) return texts;
+    for (const pdf of msg.pdfAttachments) {
+      try {
+        const text = await deps.extractPdfText(pdf.bytes);
+        if (text) texts.push(text);
+      } catch {
+        // unreadable or password-protected PDF: the email body still counts
       }
     }
+    return texts;
+  };
+
+  const legsOf = async (msg: ParsedMimeMessage, label: string, readTexts?: string[]): Promise<ExtractedLeg[]> => {
+    const pdfTexts = readTexts ?? (await readPdfTexts(msg));
     return extractFlightLegs(
       { subject: msg.subject, from: msg.from, htmlParts: msg.htmlParts, textParts: msg.textParts, pdfTexts, sentAt: msg.date || undefined },
       { airports: opts.airports, airlines: opts.airlines, todayIso: opts.todayIso, sourceLabel: label }
@@ -120,8 +124,15 @@ export async function importEmailFiles(
           try {
             const msg = parseMimeMessage(m.raw);
             const searchable = [msg.subject, msg.from, ...msg.textParts, ...msg.htmlParts, ...msg.attachmentNames].join('\n');
-            if (!matchesFlightSearchLocally(searchable, opts.keywords)) stats.skippedNotFlight++;
-            else add(await legsOf(msg, current));
+            let isFlight = matchesFlightSearchLocally(searchable, opts.keywords);
+            let pdfTexts: string[] | undefined;
+            if (!isFlight && opts.scanPdfs && msg.pdfAttachments.length) {
+              // a ticket PDF can be the only sign that an email is about a flight
+              pdfTexts = await readPdfTexts(msg);
+              isFlight = matchesFlightSearchLocally(pdfTexts.join('\n'), opts.keywords);
+            }
+            if (!isFlight) stats.skippedNotFlight++;
+            else add(await legsOf(msg, current, pdfTexts));
           } catch {
             stats.failed++;
           }

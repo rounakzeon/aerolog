@@ -122,6 +122,48 @@ test('.mbox with PDF reading off never opens a PDF', async () => {
   assert.equal(calls, 0);
 });
 
+/** A plain email whose only flight details are in its attached PDF. */
+const GENERIC_PDF_EML = [
+  'From: documents@example.com',
+  'Subject: Your documents',
+  'Date: Wed, 31 Dec 2025 06:22:53 +0000',
+  'Content-Type: multipart/mixed; boundary="gg"',
+  '',
+  '--gg',
+  'Content-Type: text/plain',
+  '',
+  'Please find your documents attached.',
+  '--gg',
+  'Content-Type: application/pdf; name="document.pdf"',
+  'Content-Transfer-Encoding: base64',
+  '',
+  b64Lines(PDF_BYTES),
+  '--gg--',
+  ''
+].join('\r\n');
+
+test('.mbox: an email whose flight is only in its PDF is still found', async () => {
+  // a complete ticket PDF: the boarding pass plus its labelled booking reference
+  const deps = { extractPdfText: async () => `${AIR_ASTANA_PDF_TEXT}\nBooking Reference: ${AIR_ASTANA_PNR}` };
+  const { candidates, stats } = await importEmailFiles([file(mbox([GENERIC_PDF_EML]), 'x.mbox')], deps, options());
+  assert.deepEqual(candidates.map(summary), ['KC 858 SCO-ALA 2026-01-01']);
+  assert.equal(stats.skippedNotFlight, 0);
+});
+
+test('.mbox: an email with an unrelated PDF is skipped after its PDF is read', async () => {
+  let calls = 0;
+  const deps = {
+    extractPdfText: async () => {
+      calls++;
+      return 'Invoice 2041. Total due: 20.00 EUR. Thank you for shopping with us.';
+    }
+  };
+  const { candidates, stats } = await importEmailFiles([file(mbox([GENERIC_PDF_EML]), 'x.mbox')], deps, options());
+  assert.deepEqual(candidates, []);
+  assert.equal(calls, 1);
+  assert.equal(stats.skippedNotFlight, 1);
+});
+
 test('a .zip download is refused with its name, nothing read', async () => {
   const { candidates, stats } = await importEmailFiles([file('PK\u0003\u0004junk', 'Takeout.zip')], noPdf, options());
   assert.equal(candidates.length, 0);
