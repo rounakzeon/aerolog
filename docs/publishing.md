@@ -17,7 +17,7 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 
 ## 1. What works before Google verifies the app
 
-- **Sign-in** (name, email, profile picture) uses non-sensitive permissions. Once **Audience → Publishing status** is **In production**, any Google user can sign up. While it is **Testing**, only the test users you list can sign in.
+- **Sign-in** (name, email, profile picture) uses non-sensitive permissions. Once **Audience → Publishing status** is **In production**, any Google user can sign up. Google's *Manage App Audience* page says sign-in that asks only for name, email and profile works for anyone even while the app is **Testing**; Gmail access in Testing works only for the test users you list, and their consent expires after 7 days.
 - **Drive backup** (`drive.appdata`, AeroLog's own hidden folder) is non-sensitive too.
 - **Gmail** (`gmail.readonly`) is a *restricted* permission. Until the app is verified, people see Google's "Google hasn't verified this app" screen before they can allow it, and no more than 100 Google accounts can ever grant it. Uploading `.eml` and PDF files works for everyone without Gmail access.
 
@@ -109,7 +109,7 @@ In **Verification centre**, submit the app. You will be asked for the following.
 5. **Settings → Turn off Gmail access**, **Sign out** with "Also delete this account's flights", and AeroLog listed under [Google Account → Third-party connections](https://myaccount.google.com/connections);
 6. (optional) Drive Backup and Restore.
 
-**The yearly security assessment:** Google ties the third-party security assessment to apps that store or transmit restricted-scope data on or through a server. AeroLog has none: Gmail data goes from Google's API straight to the user's browser. Say so in the form and point to the "Google user data" section of the Privacy Policy. Google decides whether an assessment is still required.
+**The yearly security assessment:** Google ties the third-party security assessment to apps that store or transmit restricted-scope data on or through a server. AeroLog has none: Gmail data goes from Google's API straight to the user's browser. Say so in the form and point to the "Google user data" section of the Privacy Policy. Google decides whether an assessment is still required. Google's own *Security Assessment* page states it for every app with restricted scopes, without the server condition, so plan for either answer: [`zero-cost-public-launch.md`](zero-cost-public-launch.md) compares the wording and gives a zero-cost fallback.
 
 Verification usually takes a few weeks, and Google's reviewers reply by email to the developer contact address.
 
