@@ -135,3 +135,18 @@ body {
   transform-box: fill-box;
   transform-origin: center;
 }
+
+.replay-stats-panel:not(.hidden) {
+  animation: replay-stats-in 0.45s ease-out;
+}
+
+@keyframes replay-stats-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

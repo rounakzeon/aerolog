@@ -2537,7 +2537,9 @@ function bindEvents(): void {
     mapController.renderRoutes();
   });
 
-  document.getElementById('replayRoutesBtn')?.addEventListener('click', () => mapController.replayRoutes());
+  document.getElementById('replayRoutesBtn')?.addEventListener('click', () =>
+    mapController.replayRoutes(describeMapFilters().label)
+  );
   document.getElementById('downloadReplayBtn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget as HTMLButtonElement;
     if (mapController.isRecording()) return;

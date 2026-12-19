@@ -7,6 +7,7 @@ import { getAirlineMeta } from '../data/airlines';
 import { escapeHtml, formatDateShort, getTodayIso, haversineKm, isFlightUpcoming } from '../utils/flightMath';
 import { ISO2_TO_NUMERIC } from './countryIsoMap';
 import { buildCorridors, corridorKey } from './corridors';
+import { computeReplayStats, replayStatTiles, type StatTile } from '../utils/replayStats';
 import { CABIN_CLASSES, CABIN_COLORS, CABIN_SHORT_LABELS, normalizeCabin } from '../data/cabins';
 
 type CountryFeature = GeoJSON.Feature<GeoJSON.Geometry, { name?: string }>;
@@ -251,6 +252,7 @@ export class WorldMapController {
   }
 
   renderRoutes(subsetFlights: FlightRecord[] | null = null): void {
+    if (!subsetFlights && !this.recording) this.hideReplayStats();
     if (!this.g || !this.projection || !this.svg) return;
     const st = this.getState();
     const flights = subsetFlights || this.getFilteredFlights();
@@ -462,9 +464,77 @@ export class WorldMapController {
   private stopReplay(): void {
     this.replayToken += 1;
     this.clearPlane();
+    this.hideReplayStats();
   }
 
-  replayRoutes(): void {
+  hideReplayStats(): void {
+    document.getElementById('replayStatsPanel')?.classList.add('hidden');
+  }
+
+  /** Shows the recap of the replayed flights beside the map. */
+  private showReplayStats(flights: FlightRecord[], filterLabel: string): void {
+    const panel = document.getElementById('replayStatsPanel');
+    if (!panel) return;
+    const st = this.getState();
+    const stats = computeReplayStats(flights, st.airports, st.airlines, st.todayIso);
+    const { hero, facts } = replayStatTiles(stats);
+    const span =
+      stats.firstDate && stats.lastDate && stats.firstDate !== stats.lastDate
+        ? `${formatDateShort(stats.firstDate)} – ${formatDateShort(stats.lastDate)}`
+        : formatDateShort(stats.firstDate);
+    const counts = facts.slice(0, 4);
+    const rows = facts.slice(4);
+    panel.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-sky-400">Replay recap</p>
+          <p class="mt-0.5 truncate text-[11px] text-slate-400">${escapeHtml(filterLabel || 'All flights')}</p>
+          <p class="text-[10px] text-slate-500">${escapeHtml(span)}</p>
+        </div>
+        <button type="button" data-close-replay-stats aria-label="Close replay stats" class="shrink-0 rounded-lg border border-slate-700 bg-slate-900 p-1 text-slate-400 hover:text-white">
+          <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="mt-2.5 space-y-1.5">
+        ${hero
+          .map(
+            (t, i) => `<div class="rounded-xl border ${i === 0 ? 'border-amber-500/40 bg-amber-500/10' : 'border-slate-800 bg-slate-900/70'} px-2.5 py-2">
+              <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(t.label)}</p>
+              <p class="text-lg font-bold leading-tight ${i === 0 ? 'text-amber-300' : 'text-white'}">${escapeHtml(t.value)}</p>
+              ${t.note ? `<p class="text-[11px] text-slate-400">${escapeHtml(t.note)}</p>` : ''}
+            </div>`
+          )
+          .join('')}
+      </div>
+      <div class="mt-1.5 grid grid-cols-4 gap-1.5">
+        ${counts
+          .map(
+            (t) => `<div class="rounded-lg border border-slate-800 bg-slate-900/70 px-1 py-1.5 text-center">
+              <p class="text-base font-bold leading-none text-sky-300">${escapeHtml(t.value)}</p>
+              <p class="mt-1 text-[9px] uppercase tracking-wide text-slate-400">${escapeHtml(t.label)}</p>
+            </div>`
+          )
+          .join('')}
+      </div>
+      <dl class="mt-2 divide-y divide-slate-800/80">
+        ${rows
+          .map(
+            (t) => `<div class="flex items-baseline justify-between gap-2 py-1.5">
+              <dt class="shrink-0 text-[11px] text-slate-400">${escapeHtml(t.label)}</dt>
+              <dd class="min-w-0 text-right">
+                <span class="block truncate text-[12px] font-semibold text-slate-100">${escapeHtml(t.value)}</span>
+                ${t.note ? `<span class="block text-[10px] text-slate-500">${escapeHtml(t.note)}</span>` : ''}
+              </dd>
+            </div>`
+          )
+          .join('')}
+      </dl>`;
+    panel.querySelector('[data-close-replay-stats]')?.addEventListener('click', () => this.hideReplayStats());
+    panel.scrollTop = 0;
+    panel.classList.remove('hidden');
+  }
+
+  replayRoutes(filterLabel = ''): void {
     if (this.recording) {
       this.onToast('A replay video is being recorded, please wait');
       return;
@@ -503,7 +573,7 @@ export class WorldMapController {
       }
       if (token !== this.replayToken) return;
       this.clearPlane();
-      this.onToast('Route replay complete');
+      this.showReplayStats(sorted, filterLabel);
     })();
   }
 
@@ -724,9 +794,20 @@ export class WorldMapController {
         if (rest > 0) await sleep(rest);
       }
       this.clearPlane();
-      compose(await rasterizeMapSvg(svgEl, svgW, svgH), total);
+      const finalMap = await rasterizeMapSvg(svgEl, svgW, svgH);
+      compose(finalMap, total);
       paint();
-      await sleep(1800); // hold the finished map
+      await sleep(900);
+      // then slide in the recap beside the map and hold it
+      const tiles = replayStatTiles(computeReplayStats(sorted, st.airports, st.airlines, st.todayIso));
+      const slideFrames = 12;
+      for (let i = 1; i <= slideFrames; i++) {
+        compose(finalMap, total);
+        drawReplayStatsPanel(fctx, tiles, W, headerH, mapH, easeInOut(i / slideFrames));
+        paint();
+        await sleep(1000 / 30);
+      }
+      await sleep(5000);
 
       window.clearInterval(painter);
       painter = null;
@@ -916,6 +997,107 @@ function evenPx(n: number): number {
 const PLANE_PATH =
   'M11,0C11,-1 10,-1.6 8,-1.6L3,-1.6L-3,-9L-5.5,-9L-2,-1.6L-7,-1.6L-9.2,-4.2L-11,-4.2L-9.6,0L-11,4.2L-9.2,4.2L-7,1.6L-2,1.6L-5.5,9L-3,9L3,1.6L8,1.6C10,1.6 11,1 11,0Z';
 const PLANE_SCALE = 1.05;
+
+/**
+ * Paints the replay recap as a panel on the right of the video's map area.
+ * `appear` (0 to 1) slides and fades it in.
+ */
+function drawReplayStatsPanel(
+  ctx: CanvasRenderingContext2D,
+  tiles: { hero: StatTile[]; facts: StatTile[] },
+  W: number,
+  top: number,
+  mapH: number,
+  appear: number
+): void {
+  const font = '"Inter Variable", Inter, sans-serif';
+  const pw = 400;
+  const counts = tiles.facts.slice(0, 4);
+  const rows = tiles.facts.slice(4);
+  const contentH = 56 + tiles.hero.length * 92 + 82 + rows.length * 50 + 20;
+  const scale = Math.min(1, (mapH - 36) / contentH);
+  const x0 = W - 18 - pw * scale + (1 - appear) * 60;
+  const y0 = top + 18;
+
+  ctx.save();
+  ctx.globalAlpha = appear;
+  ctx.translate(x0, y0);
+  ctx.scale(scale, scale);
+  const roundRect = (x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  };
+  roundRect(0, 0, pw, contentH, 22, 'rgba(2,6,23,0.92)', 'rgba(56,189,248,0.35)');
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = `700 15px ${font}`;
+  ctx.fillText('REPLAY RECAP', 22, 36);
+
+  let y = 56;
+  tiles.hero.forEach((t, i) => {
+    roundRect(16, y, pw - 32, 80, 14, i === 0 ? 'rgba(245,158,11,0.13)' : 'rgba(15,23,42,0.85)', i === 0 ? 'rgba(245,158,11,0.45)' : 'rgba(51,65,85,0.7)');
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `600 13px ${font}`;
+    ctx.fillText(t.label.toUpperCase(), 32, y + 22);
+    ctx.fillStyle = i === 0 ? '#fcd34d' : '#ffffff';
+    ctx.font = `700 28px ${font}`;
+    ctx.fillText(t.value, 32, y + 52);
+    if (t.note) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = `500 13px ${font}`;
+      ctx.fillText(t.note, 32, y + 70);
+    }
+    y += 92;
+  });
+
+  const cw = (pw - 32 - 3 * 8) / 4;
+  counts.forEach((t, i) => {
+    const cx = 16 + i * (cw + 8);
+    roundRect(cx, y, cw, 70, 12, 'rgba(15,23,42,0.85)', 'rgba(51,65,85,0.7)');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = `700 24px ${font}`;
+    ctx.fillText(t.value, cx + cw / 2, y + 34);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `600 11px ${font}`;
+    ctx.fillText(t.label.toUpperCase(), cx + cw / 2, y + 56);
+    ctx.textAlign = 'left';
+  });
+  y += 82;
+
+  rows.forEach((t, i) => {
+    if (i > 0) {
+      ctx.fillStyle = 'rgba(51,65,85,0.6)';
+      ctx.fillRect(22, y, pw - 44, 1);
+    }
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `500 14px ${font}`;
+    ctx.fillText(t.label, 22, y + 22);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = `700 16px ${font}`;
+    let value = t.value;
+    const maxW = pw - 44 - ctx.measureText(t.label).width - 16;
+    while (value.length > 4 && ctx.measureText(value).width > maxW) value = value.slice(0, -2);
+    if (value !== t.value) value = `${value.trimEnd()}…`;
+    ctx.fillText(value, pw - 22, y + 22);
+    if (t.note) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = `500 12px ${font}`;
+      ctx.fillText(t.note, pw - 22, y + 40);
+    }
+    ctx.textAlign = 'left';
+    y += 50;
+  });
+  ctx.restore();
+}
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
