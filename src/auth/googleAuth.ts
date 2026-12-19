@@ -4,7 +4,8 @@
  *
  * Access tokens are short-lived (1 hour) and kept for this browser tab only (sessionStorage), never
  * in localStorage: they survive the page reloads of a redirect sign-in, so sign-out can revoke
- * them, and they are gone when the tab closes.
+ * them, and they are gone when the tab closes. They are stored encrypted with the device vault
+ * (see tabSecrets.ts and ../storage/vault.ts).
  *
  * The OAuth client ID belongs to the app, not to the user: it is set once by whoever deploys
  * AeroLog (VITE_GOOGLE_CLIENT_ID at build time, a GitHub repository variable in CI). Users only
@@ -32,6 +33,8 @@ import {
   type GoogleProfile,
   type TokenInfo
 } from './oauthCore';
+import { createSecretSlot } from './tabSecrets';
+import { getDeviceVault } from '../storage/db';
 
 export const GOOGLE_CLIENT_ID: string = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
@@ -100,26 +103,41 @@ export function inAppBrowserName(): string | null {
 const TOKENS_KEY = 'aerolog_tab_tokens_v1';
 const MIN_LIFETIME_MS = 3 * 60 * 1000;
 
-function loadTabTokens(): GrantedToken[] {
-  try {
-    const raw = JSON.parse(sessionStorage.getItem(TOKENS_KEY) || '[]') as GrantedToken[];
-    return Array.isArray(raw)
-      ? raw.filter((t) => t && typeof t.accessToken === 'string' && Array.isArray(t.scopes) && t.expiresAt > Date.now())
-      : [];
-  } catch {
-    return [];
-  }
-}
+/** sessionStorage, looked up on use: some browsers throw just for touching it when storage is blocked. */
+const tabStorage = {
+  getItem: (k: string) => sessionStorage.getItem(k),
+  setItem: (k: string, v: string) => sessionStorage.setItem(k, v),
+  removeItem: (k: string) => sessionStorage.removeItem(k)
+};
 
-const tokens: GrantedToken[] = loadTabTokens();
+const tokenSlot = createSecretSlot(tabStorage, TOKENS_KEY, getDeviceVault);
+const tokens: GrantedToken[] = [];
+let tokensRestored: Promise<void> | null = null;
+let tokensReady = false;
 
 function persistTokens(): void {
-  try {
-    if (tokens.length) sessionStorage.setItem(TOKENS_KEY, JSON.stringify(tokens));
-    else sessionStorage.removeItem(TOKENS_KEY);
-  } catch {
-    // storage blocked: tokens stay in memory only
+  // until the stored tokens are read back, writing would erase them
+  if (tokensReady) void tokenSlot.write(tokens.length ? tokens.slice() : null);
+}
+
+/**
+ * Reads back the tokens this tab already had (e.g. before a redirect sign-in reloaded the page).
+ * Call once at start-up, before anything needs a token.
+ */
+export function restoreTabTokens(): Promise<void> {
+  if (!tokensRestored) {
+    tokensRestored = (async () => {
+      const saved = await tokenSlot.read<GrantedToken[]>();
+      const valid = Array.isArray(saved)
+        ? saved.filter((t) => t && typeof t.accessToken === 'string' && Array.isArray(t.scopes) && t.expiresAt > Date.now())
+        : [];
+      tokens.unshift(...valid.filter((t) => !tokens.some((x) => x.accessToken === t.accessToken)));
+      tokensReady = true;
+      // drops expired tokens, and seals tokens an older version left in plain text
+      persistTokens();
+    })();
   }
+  return tokensRestored;
 }
 
 /** A token still good for a few minutes that carries `scope` (and belongs to `loginHint`, if given). */
@@ -433,16 +451,12 @@ export function requestGoogleAccess(req: AccessRequest): Promise<GrantedToken> {
 export async function consumeRedirectResult(): Promise<RedirectOutcome | null> {
   let hash = '';
   let search = '';
-  try {
-    const raw = sessionStorage.getItem(OAUTH_RESULT_KEY);
-    sessionStorage.removeItem(OAUTH_RESULT_KEY);
-    if (raw) {
-      const r = JSON.parse(raw) as { hash?: string; search?: string };
-      hash = String(r.hash || '');
-      search = String(r.search || '');
-    }
-  } catch {
-    // ignore
+  const resultSlot = createSecretSlot(tabStorage, OAUTH_RESULT_KEY, getDeviceVault);
+  const r = await resultSlot.read<{ hash?: string; search?: string }>();
+  await resultSlot.write(null);
+  if (r && typeof r === 'object') {
+    hash = String(r.hash || '');
+    search = String(r.search || '');
   }
   // the reply can also land on the app page itself (e.g. an offline fallback served it)
   if (!hash && !search && /(^#|&)(access_token|error)=/.test(window.location.hash)) {

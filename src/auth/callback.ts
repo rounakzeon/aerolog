@@ -1,9 +1,12 @@
 /**
  * oauth-callback.html: the page Google sends the user back to. It does no network calls and keeps
- * nothing: it hands Google's reply to the AeroLog window that asked for it and gets out of the way.
+ * nothing: it hands Google's reply to the AeroLog window that asked for it and gets out of the way
+ * (for a redirect sign-in, through this tab's sessionStorage, encrypted).
  * The app window checks the reply (state + token audience) before using it.
  */
 import { parseAuthResponse, peekPending } from './oauthCore';
+import { createSecretSlot } from './tabSecrets';
+import { getDeviceVault } from '../storage/db';
 
 const CHANNEL = 'aerolog-oauth';
 const RESULT_KEY = 'aerolog_oauth_result';
@@ -46,10 +49,17 @@ if (parsed && mode === 'popup') {
     setStatus('Done. You can close this window and return to AeroLog.');
   }, 900);
 } else {
-  try {
-    if (parsed) sessionStorage.setItem(RESULT_KEY, JSON.stringify({ hash, search }));
-  } catch {
-    // storage blocked: the app shows the sign-in screen again
-  }
-  window.location.replace(appUrl);
+  void (async () => {
+    if (parsed) {
+      // sealed with the device vault; finished before leaving so the app finds it
+      const storage = {
+        getItem: (k: string) => sessionStorage.getItem(k),
+        setItem: (k: string, v: string) => sessionStorage.setItem(k, v),
+        removeItem: (k: string) => sessionStorage.removeItem(k)
+      };
+      // storage blocked: nothing is saved and the app shows the sign-in screen again
+      await createSecretSlot(storage, RESULT_KEY, getDeviceVault).write({ hash, search });
+    }
+    window.location.replace(appUrl);
+  })();
 }

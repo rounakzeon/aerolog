@@ -131,6 +131,7 @@ import {
   fetchGoogleProfile,
   forgetToken,
   hasLiveTokens,
+  restoreTabTokens,
   inAppBrowserName,
   isGoogleSignInConfigured,
   preloadGoogleSignIn,
@@ -2055,6 +2056,7 @@ function bindAccountEvents(): void {
 
 /** Startup: finish a sign-in that came back through a full-page redirect, else show what's needed. */
 async function initAccount(): Promise<void> {
+  await restoreTabTokens();
   removeLegacyClientId();
   preloadGoogleSignIn();
   renderAccountUi();
