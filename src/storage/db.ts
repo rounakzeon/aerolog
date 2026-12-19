@@ -19,7 +19,9 @@ const USER_KEYS = {
   SEEDED: 'aerolog_s24_seeded_v1',
   DISMISSED_DUPLICATES: 'aerolog_s24_dismissed_dups_v1',
   AIRPORT_CORRECTIONS: 'aerolog_s24_airport_corrections_v1',
-  GMAIL_CHOICE: 'aerolog_gmail_choice_v1'
+  GMAIL_CHOICE: 'aerolog_gmail_choice_v1',
+  /** The account's own Google key for Gmail (a public OAuth Client ID, never a secret). */
+  GMAIL_KEY: 'aerolog_gmail_own_client_id_v1'
 } as const;
 
 /** Signed-in profile (no tokens) and the "use without an account" choice. Device-wide. */
@@ -80,6 +82,10 @@ export const STORAGE_KEYS = {
   /** This account's answer to "scan Gmail for flights?" on this device. */
   get GMAIL_CHOICE() {
     return namespace + USER_KEYS.GMAIL_CHOICE;
+  },
+  /** This account's own Google key for Gmail scanning, if it set one up (see gmailAccess.ts). */
+  get GMAIL_KEY() {
+    return namespace + USER_KEYS.GMAIL_KEY;
   },
   OURAIRPORTS_CACHE: 'ourairports_v2',
   OPENFLIGHTS_CATALOG_CACHE: 'openflights_catalog_v1'

@@ -269,3 +269,26 @@ test('erasing removes the account’s sealed values and nobody else’s', async 
     assert.deepEqual([...idb.keys()].filter((k) => k.includes('u_7:')), []);
   });
 });
+
+test('each account keeps its own Google key, sealed, and erasing the account removes it', async () => {
+  backing.clear();
+  const KEY = '222222222222-ownclientxyz.apps.googleusercontent.com';
+  await withFakeIndexedDb(async (idb) => {
+    db.setStorageAccount('7');
+    const aKey = db.STORAGE_KEYS.GMAIL_KEY;
+    assert.equal(aKey, 'u_7:aerolog_gmail_own_client_id_v1');
+    assert.notEqual(aKey, `u_7:${db.LEGACY_CLIENT_ID_KEY}`, 'not the old key name that start-up deletes');
+    await db.saveUserValue(aKey, KEY);
+    assert.equal(await openSealed(idb, aKey), KEY);
+    assert.equal(backing.has(aKey), false, 'no plaintext copy');
+
+    db.setStorageAccount('8');
+    assert.equal(await db.loadUserValue(db.STORAGE_KEYS.GMAIL_KEY), null, "another account never sees it");
+
+    db.setStorageAccount('7');
+    assert.equal(await db.loadUserValue(db.STORAGE_KEYS.GMAIL_KEY), KEY);
+    await db.eraseAccountData('7');
+    assert.equal(await db.loadUserValue(db.STORAGE_KEYS.GMAIL_KEY), null);
+    db.setStorageAccount(null);
+  });
+});
