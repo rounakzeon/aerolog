@@ -191,6 +191,10 @@ export function describeAuthError(error: string): string {
       return 'This app is limited to one organization’s accounts.';
     case 'disallowed_useragent':
       return 'Google does not allow sign-in inside this app’s built-in browser. Open AeroLog in Chrome or Safari.';
+    case 'client_user_mismatch':
+      return 'That Google key works only for the Google account that made it.';
+    case 'deleted_client':
+      return 'Google says this app’s sign-in key was deleted.';
     case 'invalid_client':
     case 'unauthorized_client':
     case 'redirect_uri_mismatch':

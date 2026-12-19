@@ -8,6 +8,7 @@ import {
   checkTokenInfo,
   chooseFlowMode,
   createState,
+  describeAuthError,
   detectInAppBrowser,
   hasScope,
   isValidClientId,
@@ -173,4 +174,11 @@ test('profiles need a verified email and keep only Google-hosted pictures', () =
   assert.equal(parseUserInfo({ sub: '1', email: 'a@b.c', email_verified: false }), null);
   assert.equal(parseUserInfo({ sub: '../x', email: 'a@b.c' }), null);
   assert.equal(parseUserInfo({ sub: '1', email: 'a@b.c', picture: 'https://evil.example/p.png' })?.picture, '');
+});
+
+test('a Personal mode key used by another Google account gets its own message', () => {
+  const fallback = describeAuthError('something_unknown');
+  assert.notEqual(describeAuthError('client_user_mismatch'), fallback);
+  assert.match(describeAuthError('client_user_mismatch'), /Google account/);
+  assert.notEqual(describeAuthError('deleted_client'), fallback);
 });
