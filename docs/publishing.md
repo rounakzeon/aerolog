@@ -51,15 +51,40 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview), open 
 
 ## 3. Prove you own the domain
 
-Google verifies the *authorized domain* in [Search Console](https://search.google.com/search-console), using a Google account that is an Owner or Editor of the Cloud project.
+Without this step, Google stops the app with:
 
-`github.io` is on the Public Suffix List, so your domain is `rounakzeon.github.io` itself. A Search Console **URL-prefix** property for `https://rounakzeon.github.io/` is verified with a file at the site's root. That root is served from a separate repository named **`rounakzeon.github.io`**, not from this one:
+> The website of your home page URL "https://rounakzeon.github.io/aerolog/" is not registered to you.
 
-1. Create a public repository named `rounakzeon.github.io` and turn on GitHub Pages for it.
-2. In Search Console, add the URL-prefix property `https://rounakzeon.github.io/`, choose **HTML file**, and commit the downloaded `google….html` file to that repository's root.
-3. Add an `index.html` there that links to `/aerolog/`, then click **Verify**.
+Google checks that a Google account which is an **Owner or Editor of the Cloud project** has verified the home page's domain in [Search Console](https://search.google.com/search-console).
 
-I couldn't confirm from Google's current documentation whether reviewers accept a `github.io` address for restricted-scope verification. If they object, use a **custom domain** (for example `aerolog.app`):
+`github.io` is on the Public Suffix List, so your domain is `rounakzeon.github.io` itself, and Google wants its root, `https://rounakzeon.github.io/`, verified. That root is not served by this repository: a project site like this one only ever appears under `/aerolog/`. The root comes from a separate repository named exactly **`rounakzeon.github.io`**, which does not exist yet, so nothing can be verified there today.
+
+Everything below happens in the browser and takes about ten minutes.
+
+**A. Create the root site**
+1. Open [github.com/new](https://github.com/new). Repository name: `rounakzeon.github.io` (exactly). Visibility: **Public**. Tick **Add a README file**. Click **Create repository**.
+2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. It sends visitors to `/aerolog/`, so the root never shows a 404.
+3. Open **Settings → Pages**. If it doesn't already say *Your site is live at https://rounakzeon.github.io/*, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, and save. Wait for the site to come up (a minute or two).
+
+Don't create a folder named `aerolog` in that repository: it would hide this app's address.
+
+**B. Verify it in Search Console**
+
+Sign in with the **same Google account that owns the Cloud project**, or one that is an Owner or Editor in it (**IAM & Admin → IAM**).
+
+4. In [Search Console](https://search.google.com/search-console), **Add property → URL prefix** → `https://rounakzeon.github.io/` (the root, not `/aerolog/`). Don't choose **Domain**: that needs DNS records, which you can't add to `github.io`.
+5. Choose **HTML file** and download the `google….html` file. Don't rename it or change its contents.
+6. In the `rounakzeon.github.io` repository click **Add file → Upload files**, upload that file to the root, and commit.
+7. When `https://rounakzeon.github.io/google….html` opens in your browser, go back to Search Console and click **Verify**. Keep the file there for good: Google checks it again from time to time.
+
+**C. Tell Google Cloud**
+
+8. Back in **Google Auth platform → Branding**, check that **Authorized domains** lists `rounakzeon.github.io` and the home page is `https://rounakzeon.github.io/aerolog/`, then **Save**.
+9. In **Verification centre**, run the check again or resubmit. If you verified with a different Google account, add that account as an Owner or Editor of the Cloud project first, or add the Cloud project's owner as an **Owner** of the Search Console property (**Settings → Users and permissions**).
+
+Developers report that the Cloud Console can take a while to see a new Search Console verification. If the same error comes back right after verifying, wait a few hours and resubmit.
+
+**If Google won't accept a `github.io` address.** Google's guidance discourages home pages on shared hosting platforms. Reviewers may also reject a `github.io` home page for restricted-scope (Gmail) verification even after the domain is verified. In that case use a **custom domain** (for example `aerolog.app`):
 1. Set it in this repository's Settings → Pages → Custom domain.
 2. Verify it in Search Console with a DNS TXT record.
 3. Update the client's origin and redirect URI, the Branding URLs, and the addresses in `privacy.html` and `terms.html`.
