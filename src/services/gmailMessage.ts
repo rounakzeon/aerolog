@@ -25,17 +25,37 @@ export interface CollectedMessageParts {
   textAttachments: Array<PendingAttachment & { kind: 'html' | 'text'; charset: string }>;
 }
 
+/**
+ * Decodes base64 or base64url leniently, as mail programs need: characters outside the alphabet are
+ * skipped, and "=" padding in the middle (chunks encoded one by one and joined) ends one chunk and
+ * starts the next instead of making the whole part unreadable.
+ */
 export function base64UrlToBytes(str: string): Uint8Array {
-  try {
-    let norm = String(str || '').replace(/-/g, '+').replace(/_/g, '/').replace(/\s+/g, '');
-    while (norm.length % 4) norm += '=';
-    const bin = atob(norm);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return bytes;
-  } catch {
-    return new Uint8Array(0);
+  const clean = String(str || '').replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/=]/g, '');
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (let seg of clean.split(/=+/)) {
+    if (seg.length % 4 === 1) seg = seg.slice(0, -1);
+    if (!seg) continue;
+    while (seg.length % 4) seg += '=';
+    try {
+      const bin = atob(seg);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      chunks.push(bytes);
+      total += bytes.length;
+    } catch {
+      // unreachable with the alphabet filtered, but never let one chunk stop the rest
+    }
   }
+  if (chunks.length === 1) return chunks[0];
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
 }
 
 export function decodeBytes(bytes: Uint8Array, charset = 'utf-8'): string {

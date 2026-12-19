@@ -197,3 +197,40 @@ test('binary string conversion round-trips every byte value', () => {
   assert.equal(back.length, bytes.length);
   assert.deepEqual(Buffer.from(back), Buffer.from(bytes));
 });
+
+test('multipart with no boundary parameter: the boundary is taken from the first "--" line', () => {
+  const msg = parseMimeMessage(
+    raw(
+      crlf([
+        'Subject: Booking',
+        'Content-Type: multipart/alternative',
+        '',
+        'This is a multi-part message in MIME format.',
+        '--=_Part_17',
+        'Content-Type: text/plain',
+        '',
+        'Flight AI 805 DEL to BOM',
+        '--=_Part_17',
+        'Content-Type: text/html',
+        '',
+        '<p>Flight AI 805</p>',
+        '--=_Part_17--'
+      ])
+    )
+  );
+  assert.deepEqual(msg.textParts, ['Flight AI 805 DEL to BOM']);
+  assert.equal(msg.htmlParts.length, 1);
+});
+
+test('base64 with stray characters, or padding in the middle, still decodes', () => {
+  const text = 'Booking reference ABC123, flight AI 805';
+  const enc = b64(text);
+  const withJunk = enc.slice(0, 8) + '!*' + enc.slice(8, 20) + '\u00a0' + enc.slice(20);
+  const chunked = b64('Booking reference ') + b64('ABC123, flight AI 805');
+  for (const body of [withJunk, chunked]) {
+    const msg = parseMimeMessage(
+      raw(crlf(['Content-Type: text/plain', 'Content-Transfer-Encoding: base64', '', body, '']))
+    );
+    assert.deepEqual(msg.textParts.map((t) => t.trim()), [text], body);
+  }
+});

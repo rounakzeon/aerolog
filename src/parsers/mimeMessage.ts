@@ -224,6 +224,12 @@ function splitMultipart(body: string, boundary: string): string[] {
   return parts;
 }
 
+/** For a multipart entity whose Content-Type has no boundary: the first line that looks like a delimiter. */
+function guessBoundary(body: string): string {
+  const m = body.match(/(?:^|\n)--([0-9A-Za-z'()+_,./:=?-]{1,70})[ \t]*\r?(?:\n|$)/);
+  return m ? m[1] : '';
+}
+
 function emptyMessage(): ParsedMimeMessage {
   return { subject: '', from: '', date: '', htmlParts: [], textParts: [], pdfAttachments: [], attachmentNames: [] };
 }
@@ -241,7 +247,7 @@ function parseEntity(s: string, out: ParsedMimeMessage, depth: number): void {
   const cte = (headers.get('content-transfer-encoding') || '').trim().toLowerCase();
 
   if (ctype.value.startsWith('multipart/')) {
-    const boundary = ctype.params.get('boundary');
+    const boundary = ctype.params.get('boundary') || guessBoundary(body);
     if (!boundary) return;
     for (const part of splitMultipart(body, boundary)) {
       try {

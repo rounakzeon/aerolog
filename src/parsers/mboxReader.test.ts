@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readMboxMessages, type MboxMessage, type MboxReadStats } from './mboxReader';
+import { LineBuffer, OVERLONG_LINE, readMboxMessages, type MboxMessage, type MboxReadStats } from './mboxReader';
 
 function streamOf(text: string, chunkSize: number): ReadableStream<Uint8Array> {
   const bytes = new Uint8Array(Buffer.from(text, 'latin1'));
@@ -132,4 +132,54 @@ test('separators without a date still split messages (other mail programs)', asy
     msgs.map((m) => m.raw.split('\n')[0]),
     ['Subject: one', 'Subject: two']
   );
+});
+
+test('without dated separators, a body line starting "From " splits only when headers follow it', async () => {
+  const text = [
+    'From alice@example.com',
+    'Subject: one',
+    '',
+    'Hi,',
+    'From here we went straight to gate 12.',
+    'Seat 14A, flight AI 805',
+    '',
+    'From bob@example.com',
+    'Subject: two',
+    '',
+    'Body two',
+    ''
+  ].join('\n');
+  for (const size of [1, 5, 100000]) {
+    const msgs = await collect(streamOf(text, size));
+    assert.equal(msgs.length, 2, `chunk size ${size}`);
+    assert.match(msgs[0].raw, /From here we went straight to gate 12\.\nSeat 14A, flight AI 805/);
+    assert.match(msgs[1].raw, /^Subject: two/);
+  }
+});
+
+test('a "From " line at the very end of the file stays in its message', async () => {
+  const msgs = await collect(streamOf('From a@b\nSubject: one\n\nBody\nFrom the team', 4));
+  assert.equal(msgs.length, 1);
+  assert.match(msgs[0].raw, /Body\nFrom the team$/);
+});
+
+test('LineBuffer never holds more than its limit while a line has no end', () => {
+  const buf = new LineBuffer(10);
+  const out: (string | typeof OVERLONG_LINE)[] = [];
+  out.push(...buf.push('ok\n'));
+  for (let i = 0; i < 1000; i++) {
+    out.push(...buf.push('abcdefg'));
+    assert.ok(buf.held <= 10, `held ${buf.held} after chunk ${i}`);
+  }
+  out.push(...buf.push('xyz\nnext\npart'));
+  out.push(...buf.end());
+  assert.deepEqual(out, ['ok\n', OVERLONG_LINE, 'next\n', 'part']);
+});
+
+test('a message with a line longer than the limit is skipped and counted; the next one is kept', async () => {
+  const text = 'From a@b\nSubject: one\n\n' + 'x'.repeat(500) + '\nFrom c@d\nSubject: two\n\nBody two\n';
+  const stats: MboxReadStats = { oversized: 0 };
+  const msgs = await collect(streamOf(text, 7), { maxMessageBytes: 100, stats });
+  assert.equal(stats.oversized, 1);
+  assert.deepEqual(msgs.map((m) => m.raw.split('\n')[0]), ['Subject: two']);
 });
