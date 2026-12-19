@@ -66,13 +66,13 @@ test("another account never uses this account's key", () => {
 });
 
 test('setup values come from where the app is served', () => {
-  assert.deepEqual(ownKeySetupValues('https://example.github.io/aerolog/'), {
+  assert.deepEqual(ownKeySetupValues('https://example.github.io/stubatlas/'), {
     origin: 'https://example.github.io',
-    redirectUri: 'https://example.github.io/aerolog/oauth-callback.html'
+    redirectUri: 'https://example.github.io/stubatlas/oauth-callback.html'
   });
-  assert.deepEqual(ownKeySetupValues('https://example.github.io/aerolog/index.html?x=1#map'), {
+  assert.deepEqual(ownKeySetupValues('https://example.github.io/stubatlas/index.html?x=1#map'), {
     origin: 'https://example.github.io',
-    redirectUri: 'https://example.github.io/aerolog/oauth-callback.html'
+    redirectUri: 'https://example.github.io/stubatlas/oauth-callback.html'
   });
 });
 

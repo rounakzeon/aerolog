@@ -4,7 +4,7 @@
 
 Designed with an OLED dark-mode cockpit interface and thumb-friendly bottom navigation for Android, iOS, and desktop browsers, and pre-configured for **GitHub Pages** subpath hosting (`base: './'`).
 
-StubAtlas was called AeroLog until 19 December 2026. The address (`https://rounakzeon.github.io/aerolog/`), the repository name and everything saved on people's devices stay the same.
+StubAtlas was called AeroLog until 19 December 2026, when its repository was renamed and the app moved from `https://rounakzeon.github.io/aerolog/` to `https://rounakzeon.github.io/stubatlas/`. The old address forwards to the new one, and everything saved on people's devices carries over.
 
 ---
 

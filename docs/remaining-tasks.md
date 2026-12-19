@@ -4,7 +4,7 @@ Reviewed on 19 December 2026 against the code on `main`, the docs in this folder
 
 **Where things stand.** The app works for anyone today: sign-in, the flight log and map, file import and Drive backup. Phases 1–3 of [`zero-cost-public-launch.md`](zero-cost-public-launch.md) are done in code. What stands between the app and a finished public launch is mostly **Google's verification, which only the owner can do** (part A). The code tasks in parts B and C don't block the launch.
 
-StubAtlas was called AeroLog until 19 December 2026. The address (`https://rounakzeon.github.io/aerolog/`), the repository name and everything saved on people's devices are unchanged.
+StubAtlas was called AeroLog until 19 December 2026, when its repository was renamed and the app moved from `https://rounakzeon.github.io/aerolog/` to `https://rounakzeon.github.io/stubatlas/`. The old address forwards to the new one, and everything saved on people's devices carries over (`publishing.md` section 7).
 
 ---
 
@@ -14,18 +14,18 @@ In this order. Most of the steps are in [`publishing.md`](publishing.md).
 
 | # | Task | Where | Notes |
 | --- | --- | --- | --- |
-| A1 | **Rename the app in Google's Branding page** to `StubAtlas` | Cloud Console → Google Auth platform → Branding | Do this before submitting verification. If a verification is already in progress, cancel it first; Google doesn't allow branding changes during one. Then **Verify Branding** and **Publish branding** within 7 days (`publishing.md` section 2, "Renaming the app"). Until then Google's sign-in screens still say AeroLog. |
-| A2 | **Check the zero-cost settings** | Cloud Console | No billing account linked and no Scaled Tier; note the Gmail per-user quota; check the OAuth user cap; Publishing status **In production** (`zero-cost-public-launch.md`, Phase 0). Skip any you've already done. |
-| A3 | **Switch GitHub Pages to "GitHub Actions"** | Repository → Settings → Pages → Source | The last deploy still warned: *"GitHub Pages source is 'Deploy from a branch'"*. Until you switch, every push also publishes the unbuilt source, and the workflow waits for that first. One click. |
-| A4 | **Verify `https://rounakzeon.github.io/` in Search Console** | Search Console, `rounakzeon.github.io` repository | URL-prefix property, HTML file uploaded to the root repository (`publishing.md` section 3, parts B–C). |
-| A5 | **Fill in Branding** | Cloud Console → Branding | Home page `https://rounakzeon.github.io/`, privacy and terms links, authorized domain `rounakzeon.github.io` (`publishing.md` section 2). |
-| A6 | **Record the demo video** | YouTube, unlisted | The script is in `publishing.md` section 4. |
-| A7 | **Submit brand verification, then Gmail (restricted scope) verification** | Cloud Console → Verification centre | Paste-ready text in `publishing.md` section 4, including the request for a written answer on the security assessment. |
-| A8 | **Act on Google's answer** | — | Approved with no paid assessment: nothing more to do. Assessment required or rejected: `publishing.md` section 5 (set `SHARED_GMAIL=off`, redeploy, remove `gmail.readonly`, tell the reviewer). |
-| A9 | **Try "Use my own Google key" once with your own account** | The live app | It was checked only with Google's replies simulated. If Google's screens differ from the guide, the wording in `index.html` (`ownKeyModal`) needs correcting. |
-| A10 | **Decide on a contact email** for privacy questions | `privacy.html`, `terms.html` | Today the contact is GitHub Issues; some privacy laws expect a direct contact (`publishing.md` section 6). |
-| A11 | *(Optional)* **Run OWASP ZAP** against the live site | Your computer | The free one-line command is in [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md). |
-| A12 | *(Decision)* **Rename the repository and address too?** | — | See part D. |
+| A1 | **Add the new redirect URI to the Google client** (do this first) | Cloud Console → Google Auth platform → Clients → your Web client | Add `https://rounakzeon.github.io/stubatlas/oauth-callback.html` to Authorized redirect URIs. Until then, sign-in from the installed home-screen app fails; sign-in in a browser tab still works (`publishing.md` section 2, "The new address"). |
+| A2 | **Rename the app in Google's Branding page** to `StubAtlas`, with the privacy and terms links under `/stubatlas/` | Cloud Console → Google Auth platform → Branding | Do this before submitting verification. If a verification is already in progress, cancel it first; Google doesn't allow branding changes during one. Then **Verify Branding** and **Publish branding** within 7 days (`publishing.md` section 2, "Renaming the app"). Until then Google's sign-in screens still say AeroLog. |
+| A3 | **Check the zero-cost settings** | Cloud Console | No billing account linked and no Scaled Tier; note the Gmail per-user quota; check the OAuth user cap; Publishing status **In production** (`zero-cost-public-launch.md`, Phase 0). Skip any you've already done. |
+| A4 | **Switch GitHub Pages to "GitHub Actions"** | Repository → Settings → Pages → Source | The last deploy still warned: *"GitHub Pages source is 'Deploy from a branch'"*. Until you switch, every push also publishes the unbuilt source, and the workflow waits for that first. One click. |
+| A5 | **Verify `https://rounakzeon.github.io/` in Search Console** | Search Console, `rounakzeon.github.io` repository | URL-prefix property, HTML file uploaded to the root repository (`publishing.md` section 3, parts B–C). |
+| A6 | **Fill in Branding** | Cloud Console → Branding | Home page `https://rounakzeon.github.io/`, privacy and terms links, authorized domain `rounakzeon.github.io` (`publishing.md` section 2). |
+| A7 | **Record the demo video** | YouTube, unlisted | The script is in `publishing.md` section 4. |
+| A8 | **Submit brand verification, then Gmail (restricted scope) verification** | Cloud Console → Verification centre | Paste-ready text in `publishing.md` section 4, including the request for a written answer on the security assessment. |
+| A9 | **Act on Google's answer** | — | Approved with no paid assessment: nothing more to do. Assessment required or rejected: `publishing.md` section 5 (set `SHARED_GMAIL=off`, redeploy, remove `gmail.readonly`, tell the reviewer). |
+| A10 | **Try "Use my own Google key" once with your own account** | The live app | It was checked only with Google's replies simulated. If Google's screens differ from the guide, the wording in `index.html` (`ownKeyModal`) needs correcting. |
+| A11 | **Decide on a contact email** for privacy questions | `privacy.html`, `terms.html` | Today the contact is GitHub Issues; some privacy laws expect a direct contact (`publishing.md` section 6). |
+| A12 | *(Optional)* **Run OWASP ZAP** against the live site | Your computer | The free one-line command is in [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md). |
 
 ## B. Code and repository upkeep (not blocking)
 
@@ -60,10 +60,9 @@ These were found in reviews, judged minor and left open.
 
 | # | Item | Notes |
 | --- | --- | --- |
-| D1 | **Rename the repository and address to `stubatlas`** | GitHub redirects everything after a repository rename *"with the exception of project site URLs"*, so `https://rounakzeon.github.io/aerolog/` would stop working: installed home-screen apps, bookmarks, the OAuth redirect URI, the Branding links and the root home page would all need the new address. Saved flights would survive (same domain). If you want it, do it before A5–A7, then update the Google client's redirect URI and the `/aerolog/` links. |
-| D2 | Read Google Takeout `.zip`/`.tgz` archives directly | Phase 1's optional item. Today the app asks people to open the archive and choose the `.mbox` inside. |
-| D3 | Tell returning users about the new name | A one-time "AeroLog is now StubAtlas" note in the app. The legal pages already say so. |
-| D4 | Custom domain | Only if Google won't accept the `github.io` home page. It costs a yearly fee (`zero-cost-public-launch.md`, section 5). |
+| D1 | Read Google Takeout `.zip`/`.tgz` archives directly | Phase 1's optional item. Today the app asks people to open the archive and choose the `.mbox` inside. |
+| D2 | Tell returning users about the new name and address | A one-time "AeroLog is now StubAtlas" note in the app. The legal pages already say so. People who installed the app on their home screen from the old address should install it again from `https://rounakzeon.github.io/stubatlas/`; the old icon opens the new address but stays a separate install. |
+| D3 | Custom domain | Only if Google won't accept the `github.io` home page. It costs a yearly fee (`zero-cost-public-launch.md`, section 5). |
 
 ## Ongoing
 

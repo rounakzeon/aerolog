@@ -13,7 +13,7 @@
 # Google does not offer an API for creating OAuth web clients, so creating the client itself is the
 # one step done in the Cloud Console (the script opens the right page and tells you what to paste).
 #
-# Usage: scripts/setup-google-signin.sh [--client-id ID] [--url https://you.github.io/aerolog/]
+# Usage: scripts/setup-google-signin.sh [--client-id ID] [--url https://you.github.io/stubatlas/]
 #                                       [--project GCP_PROJECT_ID] [--no-deploy]
 set -euo pipefail
 
@@ -52,7 +52,7 @@ if [ -z "$SITE_URL" ]; then
   fi
 fi
 if [ -z "$SITE_URL" ]; then
-  read -r -p "Your StubAtlas address (e.g. https://you.github.io/aerolog/): " SITE_URL
+  read -r -p "Your StubAtlas address (e.g. https://you.github.io/stubatlas/): " SITE_URL
 fi
 case "$SITE_URL" in */) ;; *) SITE_URL="$SITE_URL/" ;; esac
 ORIGIN="$(printf '%s' "$SITE_URL" | sed -E 's#^(https?://[^/]+).*#\1#')"

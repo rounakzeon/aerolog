@@ -32,7 +32,7 @@ test('root home page is a real page, not a redirect', () => {
 
 test('root home page links to the app, privacy policy and terms', () => {
   const links = hrefs(read(ROOT_PAGE));
-  for (const want of ['/aerolog/', '/aerolog/privacy.html', '/aerolog/terms.html']) {
+  for (const want of ['/stubatlas/', '/stubatlas/privacy.html', '/stubatlas/terms.html']) {
     assert.ok(links.includes(want), `missing link to ${want}`);
   }
 });
@@ -51,10 +51,10 @@ test('root home page screenshots exist and are described', () => {
   const html = read(ROOT_PAGE);
   const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
   for (const tag of imgs) assert.match(tag, /\salt="/, `image without an alt attribute: ${tag}`);
-  const shots = imgs.filter((tag) => /\ssrc="\/aerolog\/home\//.test(tag));
+  const shots = imgs.filter((tag) => /\ssrc="\/stubatlas\/home\//.test(tag));
   assert.ok(shots.length >= 3, 'fewer than three screenshots');
   for (const tag of shots) {
-    const file = (tag.match(/\ssrc="\/aerolog\/home\/([^"]+)"/) as RegExpMatchArray)[1];
+    const file = (tag.match(/\ssrc="\/stubatlas\/home\/([^"]+)"/) as RegExpMatchArray)[1];
     assert.ok(existsSync(resolve(ROOT, 'public/home', file)), `public/home/${file} is missing`);
     assert.match(tag, /\salt="[^"]+"/, `screenshot without alt text: ${tag}`);
   }
@@ -67,7 +67,8 @@ const PAGES: Array<{ file: string; hashedStyles: boolean }> = [
   { file: 'oauth-callback.html', hashedStyles: true },
   { file: 'privacy.html', hashedStyles: true },
   { file: 'terms.html', hashedStyles: true },
-  { file: ROOT_PAGE, hashedStyles: true }
+  { file: ROOT_PAGE, hashedStyles: true },
+  { file: 'docs/root-site/404.html', hashedStyles: true }
 ];
 
 for (const { file, hashedStyles } of PAGES) {

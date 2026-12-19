@@ -1,6 +1,6 @@
 # Making StubAtlas public at zero cost
 
-StubAtlas was called AeroLog until 19 December 2026. Only the name changed: the app's address (`https://rounakzeon.github.io/aerolog/`) and the repository name stay the same.
+StubAtlas was called AeroLog until 19 December 2026, when its repository was renamed and the app moved from `https://rounakzeon.github.io/aerolog/` to `https://rounakzeon.github.io/stubatlas/`. The old address forwards to the new one, and everything saved on people's devices carries over. Sections below that describe earlier phases keep the old address where it was true at the time.
 
 Researched on 19 December 2026 from the code in this repository and from Google's and GitHub's own pages (sources at the end). Google changes these rules often: re-read the linked pages before each step.
 
@@ -31,7 +31,7 @@ Researched on 19 December 2026 from the code in this repository and from Google'
 
 **Bandwidth in practice:** a first visit downloads about 2.5 MB (I measured the gzip size of the 23 files the service worker precaches; GitHub Pages serves them gzipped). Repeat visits come from the service worker cache. 100 GB a month is therefore room for roughly **40,000 new installs a month** before GitHub might ask you to cut usage.
 
-**Live state today:** the app answers at `https://rounakzeon.github.io/aerolog/`. Since 19 December 2026 the domain root `https://rounakzeon.github.io/` serves StubAtlas's home page from the `rounakzeon.github.io` repository. The Search Console check that Google needs has not been done yet (section 4, Phase 2).
+**Live state today:** the app answers at `https://rounakzeon.github.io/stubatlas/` (`/aerolog/` forwards there). Since 19 December 2026 the domain root `https://rounakzeon.github.io/` serves StubAtlas's home page from the `rounakzeon.github.io` repository. The Search Console check that Google needs has not been done yet (section 4, Phase 2).
 
 ---
 

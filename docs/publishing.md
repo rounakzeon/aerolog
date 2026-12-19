@@ -5,15 +5,15 @@ This checklist covers what Google needs before any Google user can sign in to St
 | What | Where | Status |
 | --- | --- | --- |
 | Public home page with links to the app, the policy and the terms | [`docs/root-site/index.html`](root-site/index.html) → `https://rounakzeon.github.io/` | Done: live from the [`rounakzeon.github.io`](https://github.com/rounakzeon/rounakzeon.github.io) repository (section 3, part A) |
-| Privacy Policy, with Google's Limited Use disclosure | [`privacy.html`](../privacy.html) → `https://rounakzeon.github.io/aerolog/privacy.html` | Done |
-| Terms of Service | [`terms.html`](../terms.html) → `https://rounakzeon.github.io/aerolog/terms.html` | Done |
-| Third-party licences (generated at build) | `https://rounakzeon.github.io/aerolog/third-party-licenses.txt` | Done |
+| Privacy Policy, with Google's Limited Use disclosure | [`privacy.html`](../privacy.html) → `https://rounakzeon.github.io/stubatlas/privacy.html` | Done |
+| Terms of Service | [`terms.html`](../terms.html) → `https://rounakzeon.github.io/stubatlas/terms.html` | Done |
+| Third-party licences (generated at build) | `https://rounakzeon.github.io/stubatlas/third-party-licenses.txt` | Done |
 | Consent before sign-up ("By continuing, you agree…") and a link from the Gmail permission screen | Welcome screen | Done |
 | Withdraw Gmail permission, delete data, revoke access | Settings → Turn off Gmail access / Sign out (and delete) / Manage access in your Google Account | Done |
 | No third-party trackers or font services | Fonts ship with the app; strict Content Security Policy | Done |
 | Data encrypted on the device; free security scans | [`src/storage/vault.ts`](../src/storage/vault.ts), [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md) | Done |
 | Gmail with each person's own free Google key, and a switch to stop offering StubAtlas's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
-| App name changed from AeroLog to StubAtlas in Google's Branding page | Google Cloud Console (section 2, "Renaming the app") | **Owner** |
+| New name and address in Google's settings: app name StubAtlas, links and redirect URI under `/stubatlas/` | Google Cloud Console (section 2, "Renaming the app") | **Owner** |
 | Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
 | Domain ownership | Google Search Console | **Owner** |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
@@ -37,8 +37,8 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview), open 
 | User support email | an address you are happy to show users |
 | App logo (optional) | [`docs/brand/stubatlas-logo-120.png`](brand/stubatlas-logo-120.png), 120 × 120 px. A logo makes Google check your brand before it is shown, so you can add it later. |
 | Application home page | `https://rounakzeon.github.io/` (the root site from section 3, which matches the verified Search Console property exactly) |
-| Application privacy policy link | `https://rounakzeon.github.io/aerolog/privacy.html` |
-| Application terms of service link | `https://rounakzeon.github.io/aerolog/terms.html` |
+| Application privacy policy link | `https://rounakzeon.github.io/stubatlas/privacy.html` |
+| Application terms of service link | `https://rounakzeon.github.io/stubatlas/terms.html` |
 | Authorized domains | `rounakzeon.github.io` |
 | Developer contact information | your email address (only Google sees it) |
 
@@ -49,6 +49,12 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview), open 
 
 So: if a verification is in progress, cancel it first. Set **App name** to `StubAtlas`, click **Verify Branding**, then **Publish branding** within 7 days, and only then submit (or resubmit) the Gmail verification. Until you publish, Google's screens still say AeroLog while the app says StubAtlas.
 
+**The new address.** The repository was renamed from `aerolog` to `stubatlas` on 19 December 2026, so the app moved from `https://rounakzeon.github.io/aerolog/` to `https://rounakzeon.github.io/stubatlas/`. Two settings follow it:
+- **Clients → your Web client → Authorized redirect URIs:** add `https://rounakzeon.github.io/stubatlas/oauth-callback.html` and save. Sign-in in a browser tab uses Google's own popup, which needs only the JavaScript origin (unchanged), so it keeps working. Sign-in from the installed home-screen app, and the app's own popup when Google's script can't load, fail with `redirect_uri_mismatch` until you add it. You can remove the old `/aerolog/` URI once the new one works.
+- **Branding:** the privacy policy and terms links are now under `/stubatlas/` (the table above). Change them in the same draft as the app name.
+
+The old address keeps working for people who have it: section 7.
+
 **Audience:** User type **External**; Publishing status **In production**.
 
 **Data access:** add exactly these scopes, and nothing else:
@@ -56,7 +62,7 @@ So: if a verification is in progress, cancel it first. Set **App name** to `Stub
 
 **Clients → your Web client**
 - Authorized JavaScript origins: `https://rounakzeon.github.io`
-- Authorized redirect URIs: `https://rounakzeon.github.io/aerolog/oauth-callback.html`, which is needed for sign-in from the installed home-screen app.
+- Authorized redirect URIs: `https://rounakzeon.github.io/stubatlas/oauth-callback.html`, which is needed for sign-in from the installed home-screen app.
 
 `scripts/setup-google-signin.sh` prints these values for whichever address you deploy to.
 
@@ -68,22 +74,22 @@ Without this step, Google stops the app with:
 
 Google checks that a Google account which is an **Owner or Editor of the Cloud project** has verified the home page's domain in [Search Console](https://search.google.com/search-console).
 
-`github.io` is on the Public Suffix List, so your domain is `rounakzeon.github.io` itself, and Google wants its root, `https://rounakzeon.github.io/`, verified. That root is not served by this repository: a project site like this one only ever appears under `/aerolog/`. The root comes from a separate repository named exactly **`rounakzeon.github.io`**. That repository now exists and serves the home page (part A is done), so parts B and C remain.
+`github.io` is on the Public Suffix List, so your domain is `rounakzeon.github.io` itself, and Google wants its root, `https://rounakzeon.github.io/`, verified. That root is not served by this repository: a project site like this one only ever appears under `/stubatlas/`. The root comes from a separate repository named exactly **`rounakzeon.github.io`**. That repository now exists and serves the home page (part A is done), so parts B and C remain.
 
 Everything below happens in the browser and takes about ten minutes.
 
 **A. Create the root site** (done on 19 December 2026; repeat step 2 whenever `docs/root-site/index.html` changes)
 1. Open [github.com/new](https://github.com/new). Repository name: `rounakzeon.github.io` (exactly). Visibility: **Public**. Tick **Add a README file**. Click **Create repository**.
-2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. This is StubAtlas's home page: it says what the app does, shows screenshots, explains each Google permission, and links to **Open StubAtlas**, the Privacy Policy and the Terms. Its logo and screenshots load from `/aerolog/`, so they stay current with this repository. When that file changes here, copy it again.
+2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. This is StubAtlas's home page: it says what the app does, shows screenshots, explains each Google permission, and links to **Open StubAtlas**, the Privacy Policy and the Terms. Its logo and screenshots load from `/stubatlas/`, so they stay current with this repository. When that file changes here, copy it again. The repository also holds `404.html` and `aerolog/sw.js` from [`docs/root-site/`](root-site/), which keep the old address working (section 7).
 3. Open **Settings → Pages**. If it doesn't already say *Your site is live at https://rounakzeon.github.io/*, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, and save. Wait for the site to come up (a minute or two).
 
-Don't create a folder named `aerolog` in that repository: it would hide this app's address.
+Don't create a folder named `stubatlas` in that repository: it would hide this app's address.
 
 **B. Verify it in Search Console**
 
 Sign in with the **same Google account that owns the Cloud project**, or one that is an Owner or Editor in it (**IAM & Admin → IAM**).
 
-4. In [Search Console](https://search.google.com/search-console), **Add property → URL prefix** → `https://rounakzeon.github.io/` (the root, not `/aerolog/`). Don't choose **Domain**: that needs DNS records, which you can't add to `github.io`.
+4. In [Search Console](https://search.google.com/search-console), **Add property → URL prefix** → `https://rounakzeon.github.io/` (the root, not `/stubatlas/`). Don't choose **Domain**: that needs DNS records, which you can't add to `github.io`.
 5. Choose **HTML file** and download the `google….html` file. Don't rename it or change its contents.
 6. In the `rounakzeon.github.io` repository click **Add file → Upload files**, upload that file to the root, and commit.
 7. When `https://rounakzeon.github.io/google….html` opens in your browser, go back to Search Console and click **Verify**. Keep the file there for good: Google checks it again from time to time.
@@ -149,9 +155,21 @@ To stop offering StubAtlas's own Gmail access, in this order:
 
 People who allowed Gmail through StubAtlas before keep their flights. They can make their own key or import a Gmail export, and remove StubAtlas's old Gmail access under [Google Account → Third-party connections](https://myaccount.google.com/connections). To undo the switch, delete the variable (or set it to `on`) and run the workflow again.
 
+Anyone who made their own key before the app moved to `/stubatlas/` and signs in from the installed home-screen app must add the new `oauth-callback.html` address to their key's Authorized redirect URIs. The guide in the app shows the address to use.
+
 **Not tested with a real Google account:** the Personal mode screens themselves (no account was available where this was built; the app's side was checked with Google's replies simulated). Before you rely on it, follow the guide in the app once with your own account and correct the wording in `index.html` (`ownKeyModal`) if Google's screens differ.
 
 ## 6. Keeping the pages accurate
 
 - If the app starts handling new data, uses a new Google permission or contacts a new service, update `privacy.html` (sections 2, 4 and 6) and the dates at the top before releasing it. A new use of Google data also needs new consent from users and may need re-verification.
 - The pages name the publisher (the GitHub user `rounakzeon`) and give GitHub Issues as the contact. You may want to add an email address for privacy questions, because some privacy laws expect a direct contact. If you deploy your own copy of StubAtlas, put your own name, addresses and contact in both pages.
+
+## 7. The old address (`/aerolog/`)
+
+After a rename GitHub redirects everything about a repository "with the exception of project site URLs" ([Renaming a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)), so on its own nothing would answer at `https://rounakzeon.github.io/aerolog/` any more. The `rounakzeon.github.io` repository now answers for it, with two files from [`docs/root-site/`](root-site/):
+- **`404.html`.** GitHub Pages shows it for every missing address on the domain. Its script sends `/aerolog/…` to the same page under `/stubatlas/…`, keeping the query and `#` part. That covers bookmarks, shared links and the policy links Google may still have.
+- **`aerolog/sw.js`.** Browsers that opened the old address keep serving their cached copy of the app until its service worker changes. This replacement worker deletes that copy, moves open windows to the new address and unregisters itself.
+
+Saved flights carry over: browser storage belongs to the `rounakzeon.github.io` domain, not to the folder. An app installed on the home screen from the old address stays a separate install. It opens the new address, but people should install StubAtlas again from `https://rounakzeon.github.io/stubatlas/` and remove the old icon.
+
+Keep both files for as long as people may still use the old address. Don't reuse the name `aerolog` for a new repository: GitHub says redirects to the renamed repository stop working if you do.

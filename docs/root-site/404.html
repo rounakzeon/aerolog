@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!--
+  Not-found page for https://rounakzeon.github.io/. Copy it to the root of the rounakzeon.github.io
+  repository, next to index.html (docs/publishing.md, section 3).
+
+  StubAtlas moved from /aerolog/ to /stubatlas/ when its repository was renamed, and GitHub doesn't
+  redirect project sites after a rename. GitHub Pages answers every missing address on the domain with
+  this page, so the script below sends /aerolog/… to the same page at /stubatlas/…, keeping the query
+  and the #fragment. Any other missing page just says so.
+
+  The Content-Security-Policy allows exactly the script and style on this page by their SHA-256
+  hashes. If you change either, src/legal/sitePages.test.ts prints the new hash to use.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-usyXOKEvXv6fP4LonpWuV4FOjgJkJNulYxESJkUmmL0='; style-src 'sha256-paM9LftGsQ8wtl3GXD9Eq1L4XuoyWmaeJ0BdMQvzRNE='; base-uri 'none'; form-action 'none'" />
+  <meta name="robots" content="noindex" />
+  <title>Page not found · StubAtlas</title>
+  <script>
+    (function () {
+      var path = location.pathname;
+      if (path === '/aerolog' || path.indexOf('/aerolog/') === 0) {
+        location.replace('/stubatlas/' + path.slice('/aerolog/'.length) + location.search + location.hash);
+      }
+    })();
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #060913; color: #e6ebf5; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 560px; margin: 0 auto; padding: 64px 20px; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Page not found</h1>
+    <p>There's nothing at this address.</p>
+    <p>Looking for StubAtlas (formerly AeroLog)? It's now at <a href="/stubatlas/">rounakzeon.github.io/stubatlas</a>.</p>
+    <p><a href="/">StubAtlas home page</a></p>
+  </main>
+</body>
+</html>

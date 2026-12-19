@@ -1,6 +1,6 @@
 # Security scan, 19 December 2026
 
-The app was called AeroLog when these scans ran; it was renamed StubAtlas later the same day. Only the name changed.
+The app was called AeroLog and lived at `https://rounakzeon.github.io/aerolog/` when these scans ran. Later the same day it was renamed StubAtlas and moved to `https://rounakzeon.github.io/stubatlas/`; the commands at the end use the new address.
 
 This report covers which free scans were run, on what, what they found, what was fixed, and what
 stays the way it is and why. Every tool here is free, and each scan can be run again with the
@@ -216,13 +216,13 @@ pip install wapiti3
 ```
 
 ```bash
-wapiti -u https://rounakzeon.github.io/aerolog/ --scope folder -d 2 -m cookieflags,csp,http_headers,https_redirect,inconsistent_redirection,information_disclosure,stacktrace_disclosure,unsecure_password -f json -o wapiti-live.json
+wapiti -u https://rounakzeon.github.io/stubatlas/ --scope folder -d 2 -m cookieflags,csp,http_headers,https_redirect,inconsistent_redirection,information_disclosure,stacktrace_disclosure,unsecure_password -f json -o wapiti-live.json
 ```
 
 OWASP ZAP baseline scan. It is free, needs Docker, and is passive by default:
 
 ```bash
-docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://rounakzeon.github.io/aerolog/
+docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://rounakzeon.github.io/stubatlas/
 ```
 
 ZAP should report the same header warnings as finding 4 (CSP header, anti-clickjacking header,

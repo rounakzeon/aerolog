@@ -57,7 +57,7 @@ test('the sign-in URL asks for a token with the right scopes and incremental con
   const url = new URL(
     buildAuthUrl({
       clientId: CLIENT,
-      redirectUri: 'https://me.github.io/aerolog/oauth-callback.html',
+      redirectUri: 'https://me.github.io/stubatlas/oauth-callback.html',
       scopes: [...SCOPES.identity, SCOPES.gmailRead, 'email'],
       state: 's'.repeat(43),
       loginHint: 'traveller@gmail.com',
@@ -67,7 +67,7 @@ test('the sign-in URL asks for a token with the right scopes and incremental con
   assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
   assert.equal(url.searchParams.get('response_type'), 'token');
   assert.equal(url.searchParams.get('client_id'), CLIENT);
-  assert.equal(url.searchParams.get('redirect_uri'), 'https://me.github.io/aerolog/oauth-callback.html');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://me.github.io/stubatlas/oauth-callback.html');
   assert.equal(url.searchParams.get('scope'), `openid email profile ${SCOPES.gmailRead}`);
   assert.equal(url.searchParams.get('include_granted_scopes'), 'true');
   assert.equal(url.searchParams.get('login_hint'), 'traveller@gmail.com');
