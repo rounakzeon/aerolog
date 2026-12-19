@@ -188,11 +188,13 @@ Gmail Community threads describe exporting only chosen labels (Takeout → Gmail
 
 ### Phase 1: make AeroLog complete without Gmail access (code, $0)
 
-1. **Real `.eml` reading:** decode MIME properly (multipart, base64, quoted-printable, character sets, attached PDFs and `.ics` files). Reuse the part-walking logic already written for Gmail's API in `src/services/gmailMessage.ts`.
-2. **Streaming `.mbox` import for Takeout:** read the file in chunks (`File.stream()`), split it into messages, and parse them one by one with progress and the existing duplicate checks. Optionally accept the `.tgz` archive directly (`DecompressionStream('gzip')` plus a small tar reader).
-3. **"Find flights without connecting Gmail" guide in the app:** search Gmail for flight emails, apply a label, export that label in Takeout, then upload here.
-4. **Graceful fallback:** when the Gmail consent fails (cap reached, app unverified or rejected), show this import path instead of a dead end.
-5. **Pace Gmail scans** to the per-user quota (section 2.2) instead of relying on retries.
+**Status: done on 19 December 2026** (`src/parsers/mimeMessage.ts`, `src/parsers/mboxReader.ts`, `src/services/fileImport.ts`, `src/services/gmailRateLimit.ts`; plan in `docs/superpowers/plans/2026-12-19-phase-1-import-without-gmail.md`).
+
+1. ✅ **Real `.eml` reading:** decode MIME properly (multipart, base64, quoted-printable, character sets, attached PDFs and `.ics` files). Reuse the part-walking logic already written for Gmail's API in `src/services/gmailMessage.ts`.
+2. ✅ **Streaming `.mbox` import for Takeout:** read the file in chunks (`File.stream()`), split it into messages, and parse them one by one with progress and the existing duplicate checks. Optionally accept the `.tgz` archive directly (`DecompressionStream('gzip')` plus a small tar reader). *Not done: the optional archive reading. Choosing a `.zip` or `.tgz` shows a message to open it and choose the `.mbox` inside.*
+3. ✅ **"Find flights without connecting Gmail" guide in the app:** search Gmail for flight emails, apply a label, export that label in Takeout, then upload here.
+4. ✅ **Graceful fallback:** when the Gmail consent fails (cap reached, app unverified or rejected), show this import path instead of a dead end. The Gmail permission step also offers **Import a Gmail export instead**.
+5. ✅ **Pace Gmail scans** to the per-user quota (section 2.2) instead of relying on retries. Scans start at full speed and, after the first rate limit, pace themselves to 5,400 units a minute (90% of 6,000).
 
 After Phase 1, the promise "anyone can sign in and use AeroLog" no longer depends on Google's Gmail decision.
 
