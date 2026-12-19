@@ -102,3 +102,34 @@ test('stopping early releases the stream', async () => {
   }
   assert.equal(stream.locked, false);
 });
+
+test('an unescaped body line starting "From " does not split a message when separators carry a date', async () => {
+  const text = [
+    'From 1789@xxx Wed Dec 31 06:22:53 +0000 2025',
+    'Subject: Your trip',
+    '',
+    'From Delhi to Mumbai on 12 Mar, flight AI 805',
+    'Booking reference ABC123',
+    '',
+    'From 1790@xxx Thu Jan  1 07:00:00 +0000 2026',
+    'Subject: two',
+    '',
+    'Body two',
+    ''
+  ].join('\n');
+  for (const size of [1, 7, 100000]) {
+    const msgs = await collect(streamOf(text, size));
+    assert.equal(msgs.length, 2, `chunk size ${size}`);
+    assert.match(msgs[0].raw, /From Delhi to Mumbai on 12 Mar, flight AI 805\nBooking reference ABC123/);
+    assert.match(msgs[1].raw, /^Subject: two/);
+  }
+});
+
+test('separators without a date still split messages (other mail programs)', async () => {
+  const text = ['From alice@example.com', 'Subject: one', '', 'Body one', 'From bob@example.com', 'Subject: two', '', 'Body two', ''].join('\n');
+  const msgs = await collect(streamOf(text, 3));
+  assert.deepEqual(
+    msgs.map((m) => m.raw.split('\n')[0]),
+    ['Subject: one', 'Subject: two']
+  );
+});

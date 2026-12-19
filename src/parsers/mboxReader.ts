@@ -17,6 +17,10 @@ export interface MboxReadStats {
 /** Messages larger than this are skipped (Gmail's own limit is 25 MB before encoding). */
 export const MBOX_MAX_MESSAGE_BYTES = 40 * 1024 * 1024;
 
+/** A separator with an mbox date, e.g. Takeout's "From 1789…@xxx Wed Dec 31 06:22:53 +0000 2025". */
+const DATED_SEPARATOR_RE =
+  /^From \S+ +(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),? +(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +\d{1,2} +\d{1,2}:\d{2}/i;
+
 export async function* readMboxMessages(
   stream: ReadableStream<Uint8Array>,
   opts: { maxMessageBytes?: number; stats?: MboxReadStats } = {}
@@ -30,6 +34,9 @@ export async function* readMboxMessages(
   let skipping = false;
   let bytesRead = 0;
   let finished = false;
+  // The first separator sets the rule: when it carries a date, a body line that starts with "From "
+  // but was not escaped as ">From " stays in its message instead of splitting it.
+  let datedSeparators: boolean | null = null;
   const completed: string[] = [];
 
   const closeMessage = () => {
@@ -44,8 +51,14 @@ export async function* readMboxMessages(
     skipping = false;
   };
 
+  const isSeparator = (line: string) => {
+    if (!line.startsWith('From ')) return false;
+    if (datedSeparators === null) datedSeparators = DATED_SEPARATOR_RE.test(line);
+    return !datedSeparators || DATED_SEPARATOR_RE.test(line);
+  };
+
   const handleLine = (line: string) => {
-    if (line.startsWith('From ')) {
+    if (isSeparator(line)) {
       closeMessage();
       inMessage = true;
       return;
