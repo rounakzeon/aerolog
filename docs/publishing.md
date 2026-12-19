@@ -4,13 +4,14 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 
 | What | Where | Status |
 | --- | --- | --- |
-| Public home page with links to the policy and terms | `https://rounakzeon.github.io/aerolog/` | Done |
+| Public home page with links to the app, the policy and the terms | [`docs/root-site/index.html`](root-site/index.html) → `https://rounakzeon.github.io/` | Page written; **Owner** publishes it (section 3) |
 | Privacy Policy, with Google's Limited Use disclosure | [`privacy.html`](../privacy.html) → `https://rounakzeon.github.io/aerolog/privacy.html` | Done |
 | Terms of Service | [`terms.html`](../terms.html) → `https://rounakzeon.github.io/aerolog/terms.html` | Done |
 | Third-party licences (generated at build) | `https://rounakzeon.github.io/aerolog/third-party-licenses.txt` | Done |
 | Consent before sign-up ("By continuing, you agree…") and a link from the Gmail permission screen | Welcome screen | Done |
 | Withdraw Gmail permission, delete data, revoke access | Settings → Turn off Gmail access / Sign out (and delete) / Manage access in your Google Account | Done |
 | No third-party trackers or font services | Fonts ship with the app; strict Content Security Policy | Done |
+| Data encrypted on the device; free security scans | [`src/storage/vault.ts`](../src/storage/vault.ts), [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md) | Done |
 | Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
 | Domain ownership | Google Search Console | **Owner** |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
@@ -32,7 +33,7 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview), open 
 | App name | `AeroLog` (it must match the name on the home page and in the policy) |
 | User support email | an address you are happy to show users |
 | App logo (optional) | [`docs/brand/aerolog-logo-120.png`](brand/aerolog-logo-120.png), 120 × 120 px. A logo makes Google check your brand before it is shown, so you can add it later. |
-| Application home page | `https://rounakzeon.github.io/aerolog/` |
+| Application home page | `https://rounakzeon.github.io/` (the root site from section 3, which matches the verified Search Console property exactly) |
 | Application privacy policy link | `https://rounakzeon.github.io/aerolog/privacy.html` |
 | Application terms of service link | `https://rounakzeon.github.io/aerolog/terms.html` |
 | Authorized domains | `rounakzeon.github.io` |
@@ -63,7 +64,7 @@ Everything below happens in the browser and takes about ten minutes.
 
 **A. Create the root site**
 1. Open [github.com/new](https://github.com/new). Repository name: `rounakzeon.github.io` (exactly). Visibility: **Public**. Tick **Add a README file**. Click **Create repository**.
-2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. It sends visitors to `/aerolog/`, so the root never shows a 404.
+2. In the new repository click **Add file → Create new file**, name it `index.html`, paste the contents of [`docs/root-site/index.html`](root-site/index.html), and commit. This is AeroLog's home page: it says what the app does, shows screenshots, explains each Google permission, and links to **Open AeroLog**, the Privacy Policy and the Terms. Its logo and screenshots load from `/aerolog/`, so they stay current with this repository. When that file changes here, copy it again.
 3. Open **Settings → Pages**. If it doesn't already say *Your site is live at https://rounakzeon.github.io/*, set **Source** to **Deploy from a branch**, branch **main**, folder **/ (root)**, and save. Wait for the site to come up (a minute or two).
 
 Don't create a folder named `aerolog` in that repository: it would hide this app's address.
@@ -79,7 +80,7 @@ Sign in with the **same Google account that owns the Cloud project**, or one tha
 
 **C. Tell Google Cloud**
 
-8. Back in **Google Auth platform → Branding**, check that **Authorized domains** lists `rounakzeon.github.io` and the home page is `https://rounakzeon.github.io/aerolog/`, then **Save**.
+8. Back in **Google Auth platform → Branding**, check that **Authorized domains** lists `rounakzeon.github.io` and set the home page to `https://rounakzeon.github.io/`, then **Save**.
 9. In **Verification centre**, run the check again or resubmit. If you verified with a different Google account, add that account as an Owner or Editor of the Cloud project first, or add the Cloud project's owner as an **Owner** of the Search Console property (**Settings → Users and permissions**).
 
 Developers report that the Cloud Console can take a while to see a new Search Console verification. If the same error comes back right after verifying, wait a few hours and resubmit.
@@ -102,14 +103,25 @@ In **Verification centre**, submit the app. You will be asked for the following.
 > **drive.appdata** — optional backup. When the user taps Drive Backup, AeroLog saves one file containing their flight log in its own hidden app-data folder in the user's Drive, and reads it back when they tap Drive Restore. It cannot see any other Drive files.
 
 **A demo video** (YouTube, unlisted, in English) that shows:
-1. the home page at `https://rounakzeon.github.io/aerolog/`, with its Privacy Policy and Terms links;
+1. the home page at `https://rounakzeon.github.io/`, with its Privacy Policy and Terms links, then **Open AeroLog**;
 2. clicking **Continue with Google**, with the Google window's address bar visible, including `client_id=543704686126-…`;
 3. signing in, the "Find your flights in Gmail?" screen, then **Allow & find my flights** and Google's consent screen listing read-only Gmail access;
 4. the scan running and a flight appearing, next to the email it came from;
 5. **Settings → Turn off Gmail access**, **Sign out** with "Also delete this account's flights", and AeroLog listed under [Google Account → Third-party connections](https://myaccount.google.com/connections);
 6. (optional) Drive Backup and Restore.
 
-**The yearly security assessment:** Google ties the third-party security assessment to apps that store or transmit restricted-scope data on or through a server. AeroLog has none: Gmail data goes from Google's API straight to the user's browser. Say so in the form and point to the "Google user data" section of the Privacy Policy. Google decides whether an assessment is still required. Google's own *Security Assessment* page states it for every app with restricted scopes, without the server condition, so plan for either answer: [`zero-cost-public-launch.md`](zero-cost-public-launch.md) compares the wording and gives a zero-cost fallback.
+**The yearly security assessment.** Google's restricted-scope verification page ties the assessment to servers: "Every app that requests access to Google users' restricted data and has the ability to access data from or through a third-party server must go through a security assessment" and "If you store or transmit restricted scope data on servers, then you need to complete a security assessment." AeroLog has no server. Say so in the form and ask for a written answer (you can paste this):
+
+> AeroLog has no server. Gmail data goes from Google's API over HTTPS straight to the user's browser and is processed there. It is never sent to, stored on or passed through any server run by the developer. GitHub Pages serves only the app's static code and never receives Gmail data. Extracted flight details stay on the user's device, encrypted at rest, unless the user saves a backup to their own Drive app-data folder. Could you confirm in writing whether the security assessment applies to AeroLog?
+
+Then list the security measures, which also answer Google's "encrypted at rest" requirements for restricted scopes:
+- **Least privilege.** Gmail access is `gmail.readonly` only, asked for only after the user chooses to scan. Drive access is `drive.appdata` only.
+- **Encrypted on the device.** Flights, settings, scan results and tokens are stored with AES-GCM 256, using a non-extractable Web Crypto key per browser profile (the Privacy Policy, section 5, says what that does and does not protect against).
+- **Tokens.** Tokens are kept for the open tab only, checked with Google, and revoked at sign-out. There are no refresh tokens and no client secret.
+- **Content Security Policy.** Every page has one. Scripts load only from the site and from Google's sign-in client; there is no `'unsafe-inline'` for scripts and no form posts.
+- **Free scans.** A dynamic scan (Wapiti) and static scans (njsscan, ESLint no-unsanitized, recheck, npm audit) found nothing high. The three findings were fixed: [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md).
+
+Point to the "Google user data" section of the Privacy Policy as well. Google decides whether an assessment is still required. Google's own *Security Assessment* page states it for every app with restricted scopes, without the server condition, so plan for either answer: [`zero-cost-public-launch.md`](zero-cost-public-launch.md) compares the wording and gives a zero-cost fallback.
 
 Verification usually takes a few weeks, and Google's reviewers reply by email to the developer contact address.
 

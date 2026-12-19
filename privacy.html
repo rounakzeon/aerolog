@@ -112,7 +112,8 @@
     <h2 id="storage">5. Where data is stored and how it is protected</h2>
     <ul>
       <li><strong>On your device:</strong> flights, settings, scan results and your account details are kept in your browser's storage (IndexedDB and local storage) for this site, separately for each Google account. They stay on that device and browser; AeroLog doesn't sync them anywhere unless you use Drive Backup.</li>
-      <li><strong>Sign-in tokens:</strong> the short-lived access tokens Google issues are kept only in the open browser tab, never in long-term storage. They expire within an hour, are checked with Google to make sure they were issued to AeroLog, and are revoked when you sign out.</li>
+      <li><strong>Encrypted on the device:</strong> your flights, settings, scan results and the open tab's sign-in tokens are stored encrypted (AES-GCM with a 256-bit key). The browser creates the key for this site and holds it so that no script, AeroLog's included, can copy it out. This keeps them out of plain sight in the browser's files, for example from a search of the disk or a backup tool. It is not strong protection against someone who copies your whole browser profile, because the key is kept in the same profile, and it hides nothing from someone using your unlocked browser. Stored without encryption: which Google account is signed in (its name, email address and profile picture link), a few yes/no flags, and the public airport and airline lists.</li>
+      <li><strong>Sign-in tokens:</strong> the short-lived access tokens Google issues are kept only in the open browser tab, encrypted, never in long-term storage. They expire within an hour, are checked with Google to make sure they were issued to AeroLog, and are revoked when you sign out.</li>
       <li><strong>In transit:</strong> the app and every connection it makes use HTTPS. A strict Content Security Policy stops the app from loading or sending data to any service other than those listed below.</li>
       <li><strong>No central database:</strong> because AeroLog has no server, there is no store of users' data that could be breached.</li>
     </ul>
@@ -137,7 +138,7 @@
     <p>The app's fonts and icons are served with the app itself.</p>
 
     <h2 id="cookies">7. Cookies and browser storage</h2>
-    <p>AeroLog sets no cookies. It uses your browser's storage only for things the app needs to work: your flights and settings, scan results, which account is signed in, the sign-in tokens of the open tab, and an offline copy of the app so it works without a connection. None of it is used for tracking. When you sign in, Google may set its own cookies on Google's websites under Google's policy.</p>
+    <p>AeroLog sets no cookies. It uses your browser's storage only for things the app needs to work: your flights and settings, scan results, which account is signed in, the sign-in tokens of the open tab, and an offline copy of the app so it works without a connection. Your flights, settings, scan results and the tab's tokens are stored encrypted (section 5). None of it is used for tracking. When you sign in, Google may set its own cookies on Google's websites under Google's policy.</p>
 
     <h2 id="deletion">8. Keeping and deleting your data</h2>
     <p>Data stays on your device until you delete it. We hold no copy, so there is nothing for us to delete. You can:</p>
