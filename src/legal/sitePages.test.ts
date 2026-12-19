@@ -96,3 +96,14 @@ test('the CSP check catches a block the build rewrote and a policy that allows u
   ]);
   assert.deepEqual(cspProblems('<p>no policy</p>', { hashedStyles: false }), ['no Content-Security-Policy meta tag']);
 });
+
+test('privacy policy explains the own Google key the app links to', () => {
+  const html = read('privacy.html');
+  const start = html.indexOf('id="own-key"');
+  assert.ok(start > 0, 'the app links to privacy.html#own-key');
+  const section = visibleText(html.slice(start, html.indexOf('<h3', start + 10)));
+  for (const want of ['your own Google key', 'Client ID', 'client secret', 'encrypted']) {
+    assert.ok(section.includes(want), `own-key section mentions "${want}"`);
+  }
+  assert.ok(read('index.html').includes('./privacy.html#own-key'), 'the guide links to this section');
+});

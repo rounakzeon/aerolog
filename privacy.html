@@ -73,6 +73,10 @@
     <p>From those emails AeroLog keeps only what it needs to show your flights: <strong>airline, flight number, airports, dates and times, booking reference (PNR), seat, cabin, flight status and the passenger names on the booking</strong>. Passenger names are used for the optional “passenger name” filter, so that other people's bookings in your mailbox aren't added to your log. It also keeps each scanned message's ID, so the same email isn't read again on the next scan. The full text of your emails and attachments is processed in memory and is not stored.</p>
     <p>AeroLog cannot send, change, label or delete email, and it never scans Gmail unless you start a scan.</p>
 
+    <h3 id="own-key">Your own Google key, if you set one up</h3>
+    <p>Instead of AeroLog's access, you can let AeroLog read Gmail with <strong>your own Google key</strong>: under <strong>Use my own Google key</strong>, you make a free key in your own Google Cloud account and paste its <strong>Client ID</strong> into AeroLog. Google then gives the read-only Gmail access to your key rather than to AeroLog's, and everything in the section above still applies: your email is read in your browser and is never sent to us.</p>
+    <p>A Client ID is a public identifier, not a password. AeroLog keeps it encrypted on this device, for your account only, and uses it only for your own Gmail. AeroLog never asks for or stores the key's <strong>client secret</strong>. To stop using the key, choose <strong>Remove key</strong>; to delete the key itself, delete its project in Google Cloud.</p>
+
     <h3 id="drive">Google Drive, only if you use Drive Backup</h3>
     <p>If you tap <strong>Drive Backup</strong> or <strong>Drive Restore</strong>, Google asks you to let AeroLog use its own hidden app folder in your Google Drive (the <code>drive.appdata</code> permission). AeroLog stores one file there, <code>aerolog_backup.json</code>, with your flight log and scan search terms, and reads it back when you restore. It cannot see any of your other Drive files.</p>
 
@@ -148,6 +152,7 @@
       <li><strong>Delete an account's data from this device:</strong> <strong>Settings → Sign out</strong>, then tick <strong>Also delete this account's flights and settings from this device</strong>.</li>
       <li><strong>Delete everything:</strong> clear this site's data in your browser's settings, or uninstall the app.</li>
       <li><strong>Turn off Gmail access:</strong> <strong>Settings → Find flights in Gmail → Turn off</strong>. To make sure Google has removed every permission you gave AeroLog, open <a href="https://myaccount.google.com/connections">Google Account → Third-party apps &amp; services</a>, choose AeroLog and remove its access.</li>
+      <li><strong>Stop using your own Google key:</strong> <strong>Settings → Your own Google key → Remove key</strong>. If the open tab still holds access from the key, AeroLog also asks Google to withdraw it.</li>
       <li><strong>Delete the Drive backup:</strong> in <a href="https://drive.google.com/drive/settings">Google Drive settings → Manage apps</a>, find AeroLog, then <strong>Options → Delete hidden app data</strong>.</li>
     </ul>
     <p>Sign-in tokens expire on their own within an hour, are removed when you close the tab, and are revoked when you sign out.</p>

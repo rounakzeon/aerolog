@@ -12,6 +12,7 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 | Withdraw Gmail permission, delete data, revoke access | Settings → Turn off Gmail access / Sign out (and delete) / Manage access in your Google Account | Done |
 | No third-party trackers or font services | Fonts ship with the app; strict Content Security Policy | Done |
 | Data encrypted on the device; free security scans | [`src/storage/vault.ts`](../src/storage/vault.ts), [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md) | Done |
+| Gmail with each person's own free Google key, and a switch to stop offering AeroLog's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
 | Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
 | Domain ownership | Google Search Console | **Owner** |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
@@ -21,6 +22,7 @@ This checklist covers what Google needs before any Google user can sign in to Ae
 - **Sign-in** (name, email, profile picture) uses non-sensitive permissions. Once **Audience → Publishing status** is **In production**, any Google user can sign up. Google's *Manage App Audience* page says sign-in that asks only for name, email and profile works for anyone even while the app is **Testing**; Gmail access in Testing works only for the test users you list, and their consent expires after 7 days.
 - **Drive backup** (`drive.appdata`, AeroLog's own hidden folder) is non-sensitive too.
 - **Gmail** (`gmail.readonly`) is a *restricted* permission. Until the app is verified, people see Google's "Google hasn't verified this app" screen before they can allow it, and no more than 100 Google accounts can ever grant it. Uploading `.eml` and PDF files works for everyone without Gmail access.
+- **Gmail with a person's own Google key** works for everyone now, with no verification and no limit: **Settings → Use my own Google key** guides them through making a free Personal mode key in their own Google Cloud account (section 5).
 
 ## 2. Google Auth platform settings
 
@@ -125,7 +127,23 @@ Point to the "Google user data" section of the Privacy Policy as well. Google de
 
 Verification usually takes a few weeks, and Google's reviewers reply by email to the developer contact address.
 
-## 5. Keeping the pages accurate
+## 5. If Gmail access would cost money: switch to people's own keys
+
+Phase 3 of [`zero-cost-public-launch.md`](zero-cost-public-launch.md). Do this only if Google requires the paid security assessment for AeroLog's Gmail access, or rejects it.
+
+Everyone can already use their own key: **Settings → Use my own Google key** (or **Set up my Google key** on the Scan tab) explains how to make a free Personal mode key in their own Google Cloud account and paste its Client ID. Gmail requests for that account then go through their key; Google needs no verification for it and applies no user limit. The guide's links and screen names come from Google's own pages: the [Personal mode onboarding page](https://console.cloud.google.com/auth/overview/personal) ([help](https://support.google.com/cloud/answer/15544987)), the Gmail API [enable link](https://console.cloud.google.com/apis/enableflow;apiid=gmail.googleapis.com) from Google's Gmail JavaScript quickstart, and the [Clients page](https://console.developers.google.com/auth/clients).
+
+To stop offering AeroLog's own Gmail access, in this order:
+1. **Switch the app.** In this GitHub repository open **Settings → Secrets and variables → Actions → Variables**, add the repository variable `SHARED_GMAIL` with the value `off`, then run **Actions → Deploy AeroLog to GitHub Pages → Run workflow**.
+2. **Check the live app.** After signing in there is no "Find your flights in Gmail?" screen, and the Scan tab offers **Set up my Google key** and **Import a Gmail export**.
+3. **Remove the permission from the project.** In Google Cloud Console → **Google Auth platform → Data access**, remove `…/auth/gmail.readonly` and save. What remains (sign-in and `drive.appdata`) is non-sensitive: Google needs only brand verification, with no user cap and no assessment.
+4. **Tell Google.** If a Gmail verification request is open, reply to the reviewer that AeroLog no longer asks for `gmail.readonly`, and keep the brand verification going. Section 4's Gmail text and demo-video steps 3–4 are then no longer needed.
+
+People who allowed Gmail through AeroLog before keep their flights. They can make their own key or import a Gmail export, and remove AeroLog's old Gmail access under [Google Account → Third-party connections](https://myaccount.google.com/connections). To undo the switch, delete the variable (or set it to `on`) and run the workflow again.
+
+**Not tested with a real Google account:** the Personal mode screens themselves (no account was available where this was built; the app's side was checked with Google's replies simulated). Before you rely on it, follow the guide in the app once with your own account and correct the wording in `index.html` (`ownKeyModal`) if Google's screens differ.
+
+## 6. Keeping the pages accurate
 
 - If the app starts handling new data, uses a new Google permission or contacts a new service, update `privacy.html` (sections 2, 4 and 6) and the dates at the top before releasing it. A new use of Google data also needs new consent from users and may need re-verification.
 - The pages name the publisher (the GitHub user `rounakzeon`) and give GitHub Issues as the contact. You may want to add an email address for privacy questions, because some privacy laws expect a direct contact. If you deploy your own copy of AeroLog, put your own name, addresses and contact in both pages.

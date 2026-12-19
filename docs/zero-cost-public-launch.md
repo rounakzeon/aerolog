@@ -215,12 +215,15 @@ After Phase 1, the promise "anyone can sign in and use AeroLog" no longer depend
 
 ### Phase 3: if the shared Gmail access would cost money ($0)
 
+**Status: code done on 19 December 2026** (`src/auth/gmailAccess.ts`, the guide `ownKeyModal` in `index.html`; plan in `docs/superpowers/plans/2026-12-19-phase-3-own-google-key.md`). Anyone signed in can already use their own key. The shared Gmail access stays on until you set the `SHARED_GMAIL` repository variable to `off`; `docs/publishing.md` section 5 has the steps, in order. **Still yours, if Google's answer calls for it:** the switch and item 1.
+
 1. Remove `gmail.readonly` from the shared project's **Data access**. The shared project then holds only non-sensitive scopes (sign-in, `drive.appdata`), needs only brand verification, and has no cap or assessment.
-2. Add **Settings → Gmail scanning → Use my own Google key**:
+2. ✅ Add **Settings → Gmail scanning → Use my own Google key**:
    - A step-by-step guide links to the Personal mode page. The user creates a Web application client, adds `https://rounakzeon.github.io` as an Authorized JavaScript origin (and the `oauth-callback.html` redirect URI for the installed app), turns on the Gmail API, and pastes the Client ID into AeroLog.
    - AeroLog keeps that Client ID on the device. It is public, and the client secret is never needed for the browser flow.
-   - AeroLog uses that ID only for Gmail requests and checks Google's `tokeninfo` reply against it. Today `verifyToken` in `src/auth/googleAuth.ts` checks every token against the built-in `GOOGLE_CLIENT_ID`.
-3. Keep the Takeout import (Phase 1) as the easy path for people who won't touch Cloud Console.
+   - AeroLog uses that ID only for Gmail requests and checks Google's `tokeninfo` reply against it. *Done: each request names its client, the pending request keeps it for the installed app's redirect, and `verifyToken` checks against it. The key is stored encrypted, per account; another Gmail account never uses it. A pasted client secret is refused.*
+   - *Done as well: the `SHARED_GMAIL=off` build switch, which stops offering Gmail through the shared client (no Gmail step after sign-in; the Scan tab offers the own key or a Gmail export).*
+3. ✅ Keep the Takeout import (Phase 1) as the easy path for people who won't touch Cloud Console. The own-key guide and the Scan tab both offer it.
 
 ### Ongoing
 
@@ -240,7 +243,8 @@ After Phase 1, the promise "anyone can sign in and use AeroLog" no longer depend
 - Whether Google will require the assessment for AeroLog. Only Google's review answers this.
 - Assessment lab prices. They come from vendor pages seen through search results, and the figures conflict.
 - Whether `github.io`, or a free subdomain, passes Google's home page ownership check. The evidence is forum reports only.
-- That Google's sign-in popup works with a user's Personal mode Web client and JavaScript origin, and the link format for pre-enabling the Gmail API on the Personal mode page. Both need a test.
+- That Google's sign-in popup works with a user's Personal mode Web client and JavaScript origin. The app's side was checked with Google's replies simulated, but not with a real Personal mode key. The guide turns on the Gmail API with the separate enable link from Google's Gmail quickstart, not a pre-filled Personal mode link (Google's page mentions such links without giving their format).
+- The exact error Gmail returns when the Gmail API is off for a project. AeroLog treats any 403 that is not a rate limit as "turn on the Gmail API" for a person's own key.
 - Exporting only chosen labels in Takeout. Gmail Community threads describe it; Google's help page doesn't spell it out.
 - The Gmail per-user quota of AeroLog's own Cloud project (check in the console).
 
