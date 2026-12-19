@@ -249,6 +249,7 @@ const state = {
   activeTab: 'map' as 'map' | 'flights' | 'airlines' | 'scanner',
   mapFilter: 'all' as 'all' | 'past' | 'upcoming',
   mapAirlineFilter: null as string | null,
+  mapYearFilter: null as string | null,
   showSymbols: true,
   showLabels: true,
   logFilter: 'all' as 'all' | 'past' | 'upcoming',
@@ -428,12 +429,82 @@ function renderStats(): void {
   }
 }
 
+function flightYear(f: FlightRecord): string {
+  return f.date.slice(0, 4);
+}
+
+function hasActiveMapFilters(): boolean {
+  return state.mapFilter !== 'all' || state.mapAirlineFilter !== null || state.mapYearFilter !== null;
+}
+
+function styleMapStatusButtons(): void {
+  document.querySelectorAll<HTMLButtonElement>('.map-filter-btn').forEach((b) => {
+    const active = (b.getAttribute('data-map-filter') || 'all') === state.mapFilter;
+    b.className = active
+      ? 'map-filter-btn rounded-lg bg-sky-500 px-2.5 py-1 text-xs font-semibold text-slate-950 transition'
+      : 'map-filter-btn rounded-lg px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white transition';
+  });
+}
+
+/** Keeps the year dropdown's options and the Reset button in step with the flights and filters. */
+function syncMapFilterControls(): void {
+  const select = document.getElementById('mapYearFilter') as HTMLSelectElement | null;
+  if (select) {
+    const years = new Set<string>();
+    state.flights.forEach((f) => {
+      const y = flightYear(f);
+      if (/^\d{4}$/.test(y)) years.add(y);
+    });
+    if (state.mapYearFilter) years.add(state.mapYearFilter);
+    const sortedYears = Array.from(years).sort((a, b) => b.localeCompare(a));
+    const html =
+      '<option value="">All years</option>' +
+      sortedYears.map((y) => `<option value="${escapeHtml(y)}">${escapeHtml(y)}</option>`).join('');
+    if (select.innerHTML !== html) select.innerHTML = html;
+    select.value = state.mapYearFilter || '';
+    select.classList.toggle('border-sky-500', Boolean(state.mapYearFilter));
+    select.classList.toggle('text-sky-200', Boolean(state.mapYearFilter));
+  }
+  document.getElementById('resetMapFiltersBtn')?.classList.toggle('hidden', !hasActiveMapFilters());
+}
+
+/** Plain-language description of the map filters, for the replay video and its file name. */
+function describeMapFilters(): { label: string; fileTag: string } {
+  const parts: string[] = [];
+  const tags: string[] = [];
+  if (state.mapFilter === 'past') {
+    parts.push('Past flights');
+    tags.push('past');
+  } else if (state.mapFilter === 'upcoming') {
+    parts.push('Upcoming flights');
+    tags.push('upcoming');
+  } else {
+    parts.push('All flights');
+  }
+  if (state.mapYearFilter) {
+    parts.push(state.mapYearFilter);
+    tags.push(state.mapYearFilter);
+  } else {
+    parts.push('All years');
+  }
+  if (state.mapAirlineFilter) {
+    parts.push(getAirlineMeta(state.mapAirlineFilter, AIRLINES).name);
+    tags.push(state.mapAirlineFilter);
+  }
+  return { label: parts.join(' · '), fileTag: tags.join('_').replace(/[^A-Za-z0-9_-]/g, '') };
+}
+
 function renderMapAirlineChips(): void {
+  syncMapFilterControls();
+  // Chips follow the year filter so they list the airlines flown in that year
   const counts = new Map<string, number>();
   state.flights.forEach((f) => {
+    if (state.mapYearFilter && flightYear(f) !== state.mapYearFilter) return;
     counts.set(f.airline, (counts.get(f.airline) || 0) + 1);
   });
+  if (state.mapAirlineFilter && !counts.has(state.mapAirlineFilter)) counts.set(state.mapAirlineFilter, 0);
   const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  const allCount = Array.from(counts.values()).reduce((n, c) => n + c, 0);
   const container = document.getElementById('mapAirlineChips');
   if (!container) return;
 
@@ -441,7 +512,7 @@ function renderMapAirlineChips(): void {
     !state.mapAirlineFilter
       ? 'border-sky-400 bg-sky-500/20 text-sky-200'
       : 'border-slate-700 bg-slate-900 text-slate-300'
-  }">All (${state.flights.length})</button>`;
+  }">All (${allCount})</button>`;
 
   sorted.forEach(([code, cnt]) => {
     const meta = getAirlineMeta(code, AIRLINES);
@@ -503,6 +574,7 @@ const mapController = new WorldMapController(
     airlines: AIRLINES,
     mapFilter: state.mapFilter,
     mapAirlineFilter: state.mapAirlineFilter,
+    mapYearFilter: state.mapYearFilter,
     showSymbols: state.showSymbols,
     showLabels: state.showLabels,
     todayIso: state.todayIso
@@ -1358,6 +1430,9 @@ function reloadUserState(): void {
   state.selectedDuplicateIds.clear();
   state.seenGroupIds.clear();
   state.mapAirlineFilter = null;
+  state.mapYearFilter = null;
+  state.mapFilter = 'all';
+  styleMapStatusButtons();
   syncPassengerFilterInputs();
   renderScanResults();
   renderConnectedAccounts();
@@ -2423,14 +2498,25 @@ function bindEvents(): void {
   document.querySelectorAll<HTMLButtonElement>('.map-filter-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.mapFilter = (btn.getAttribute('data-map-filter') || 'all') as typeof state.mapFilter;
-      document.querySelectorAll('.map-filter-btn').forEach((b) => {
-        const active = b === btn;
-        b.className = active
-          ? 'map-filter-btn rounded-lg bg-sky-500 px-2.5 py-1 text-xs font-semibold text-slate-950 transition'
-          : 'map-filter-btn rounded-lg px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white transition';
-      });
+      styleMapStatusButtons();
       mapController.renderRoutes();
     });
+  });
+
+  document.getElementById('mapYearFilter')?.addEventListener('change', (e) => {
+    const val = (e.target as HTMLSelectElement).value;
+    state.mapYearFilter = val || null;
+    mapController.renderRoutes();
+  });
+
+  document.getElementById('resetMapFiltersBtn')?.addEventListener('click', () => {
+    state.mapFilter = 'all';
+    state.mapYearFilter = null;
+    state.mapAirlineFilter = null;
+    styleMapStatusButtons();
+    document.getElementById('mapInspector')?.classList.add('hidden');
+    mapController.renderRoutes();
+    showToast('Map filters reset');
   });
 
   document.getElementById('toggleSymbolsBtn')?.addEventListener('click', (e) => {
@@ -2452,6 +2538,21 @@ function bindEvents(): void {
   });
 
   document.getElementById('replayRoutesBtn')?.addEventListener('click', () => mapController.replayRoutes());
+  document.getElementById('downloadReplayBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    if (mapController.isRecording()) return;
+    const label = btn.querySelector('span');
+    const prev = label?.textContent || 'Download Replay';
+    btn.disabled = true;
+    if (label) label.textContent = 'Recording…';
+    try {
+      const { label: filterLabel, fileTag } = describeMapFilters();
+      await mapController.downloadReplayVideo(filterLabel, fileTag);
+    } finally {
+      btn.disabled = false;
+      if (label) label.textContent = prev;
+    }
+  });
   document.getElementById('exportShareCardBtn')?.addEventListener('click', () => {
     const stats = computeFlightStats(state.flights, AIRPORTS, AIRLINES, state.todayIso);
     void mapController.exportShareCardPng(stats);

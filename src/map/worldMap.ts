@@ -17,6 +17,8 @@ export interface MapControllerState {
   airlines: Record<string, Airline>;
   mapFilter: 'all' | 'past' | 'upcoming';
   mapAirlineFilter: string | null;
+  /** Four-digit year (e.g. "2024"), or null for every year. */
+  mapYearFilter: string | null;
   showSymbols: boolean;
   showLabels: boolean;
   todayIso: string;
@@ -34,6 +36,7 @@ export class WorldMapController {
   private currentTransform: d3.ZoomTransform = d3.zoomIdentity;
   private currentRegion: 'india' | 'asia' | 'world' | null = 'india';
   private replayTimer: number | null = null;
+  private recording = false;
   private resizeObserver: ResizeObserver | null = null;
   private resizeTimer: number | null = null;
   private initialized = false;
@@ -228,12 +231,13 @@ export class WorldMapController {
   }
 
   getFilteredFlights(): FlightRecord[] {
-    const { flights, airports, mapFilter, mapAirlineFilter, todayIso } = this.getState();
+    const { flights, airports, mapFilter, mapAirlineFilter, mapYearFilter, todayIso } = this.getState();
     return flights.filter((f) => {
       if (!airports[f.from] || !airports[f.to]) return false;
       if (mapFilter === 'past' && isFlightUpcoming(f, todayIso)) return false;
       if (mapFilter === 'upcoming' && !isFlightUpcoming(f, todayIso)) return false;
       if (mapAirlineFilter && f.airline !== mapAirlineFilter) return false;
+      if (mapYearFilter && f.date.slice(0, 4) !== mapYearFilter) return false;
       return true;
     });
   }
@@ -441,7 +445,22 @@ export class WorldMapController {
     this.svg.transition().duration(250).call(this.zoom.scaleBy, factor);
   }
 
+  isRecording(): boolean {
+    return this.recording;
+  }
+
+  private stopReplay(): void {
+    if (this.replayTimer) {
+      window.clearInterval(this.replayTimer);
+      this.replayTimer = null;
+    }
+  }
+
   replayRoutes(): void {
+    if (this.recording) {
+      this.onToast('A replay video is being recorded, please wait');
+      return;
+    }
     if (this.replayTimer) {
       window.clearInterval(this.replayTimer);
       this.replayTimer = null;
@@ -466,6 +485,165 @@ export class WorldMapController {
     }, 260);
   }
 
+  /**
+   * Records the chronological route replay of the currently filtered flights as a video
+   * (WebM, or MP4 where that is all the browser records) and downloads it.
+   * `filterLabel` describes the active filters and is printed in the video's header.
+   */
+  async downloadReplayVideo(filterLabel: string, fileTag: string): Promise<void> {
+    if (this.recording) {
+      this.onToast('A replay video is already being recorded');
+      return;
+    }
+    const svgEl = document.getElementById('worldMapSvg') as SVGSVGElement | null;
+    if (!svgEl || !this.svg) return;
+    const canRecord =
+      typeof MediaRecorder !== 'undefined' &&
+      typeof HTMLCanvasElement !== 'undefined' &&
+      typeof HTMLCanvasElement.prototype.captureStream === 'function';
+    const mimeType = canRecord ? pickReplayMimeType() : null;
+    if (!canRecord || !mimeType) {
+      this.onToast('This browser cannot record videos');
+      return;
+    }
+    const sorted = this.getFilteredFlights().slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (sorted.length === 0) {
+      this.onToast('No flights to replay in current filter');
+      return;
+    }
+
+    this.stopReplay();
+    this.recording = true;
+    const st = this.getState();
+    const vb = svgEl.viewBox.baseVal;
+    const svgW = vb && vb.width ? vb.width : svgEl.clientWidth || 720;
+    const svgH = vb && vb.height ? vb.height : svgEl.clientHeight || 420;
+
+    // Video frame: a header strip with the filter and the current flight, then the map
+    const W = 1280;
+    const mapH = evenPx((W * svgH) / svgW);
+    const headerH = 104;
+    const H = evenPx(headerH + mapH);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const frame = document.createElement('canvas');
+    frame.width = W;
+    frame.height = H;
+    const fctx = frame.getContext('2d');
+    if (!ctx || !fctx) {
+      this.recording = false;
+      return;
+    }
+
+    // A flight every ~260 ms like the on-screen replay, but long logs are sped up to stay under ~30 s
+    const frameMs = Math.max(120, Math.min(420, Math.round(30000 / sorted.length)));
+    const total = sorted.length;
+
+    const compose = (img: HTMLImageElement, step: number): void => {
+      fctx.fillStyle = '#060913';
+      fctx.fillRect(0, 0, W, H);
+      fctx.drawImage(img, 0, headerH, W, mapH);
+      fctx.fillStyle = '#081226';
+      fctx.fillRect(0, 0, W, headerH);
+      fctx.fillStyle = 'rgba(56,189,248,0.28)';
+      fctx.fillRect(0, headerH - 2, W, 2);
+
+      fctx.fillStyle = '#38bdf8';
+      fctx.font = '700 20px "Inter Variable", Inter, sans-serif';
+      fctx.fillText('AEROLOG ROUTE REPLAY', 32, 38);
+      fctx.fillStyle = '#94a3b8';
+      fctx.font = '500 18px "Inter Variable", Inter, sans-serif';
+      fctx.fillText(filterLabel, 32, 70);
+
+      const f = sorted[Math.min(step, total) - 1];
+      if (f) {
+        const meta = getAirlineMeta(f.airline, st.airlines);
+        fctx.textAlign = 'right';
+        fctx.fillStyle = '#ffffff';
+        fctx.font = '700 24px "Inter Variable", Inter, sans-serif';
+        fctx.fillText(`${f.from} → ${f.to}`, W - 32, 40);
+        fctx.fillStyle = '#cbd5e1';
+        fctx.font = '500 18px "Inter Variable", Inter, sans-serif';
+        fctx.fillText(`${formatDateShort(f.date)} · ${meta.name}`, W - 32, 70);
+        fctx.fillStyle = '#64748b';
+        fctx.font = '600 15px monospace';
+        fctx.fillText(`${Math.min(step, total)} / ${total}`, W - 32, 92);
+        fctx.textAlign = 'left';
+      }
+
+      // progress bar along the bottom of the header
+      fctx.fillStyle = '#f59e0b';
+      fctx.fillRect(0, headerH - 2, Math.round((W * Math.min(step, total)) / total), 2);
+    };
+
+    const stream = canvas.captureStream(30);
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+    const stopped = new Promise<void>((resolve) => {
+      recorder.onstop = () => resolve();
+    });
+
+    // Repaint the latest composed frame steadily so the recorder keeps receiving frames
+    const paint = (): void => {
+      ctx.drawImage(frame, 0, 0);
+    };
+    let painter: number | null = null;
+
+    try {
+      this.onToast(`Recording replay of ${total} flight${total === 1 ? '' : 's'}...`);
+      this.renderRoutes(sorted.slice(0, 1));
+      compose(await rasterizeMapSvg(svgEl, svgW, svgH), 1);
+      paint();
+      recorder.start(250);
+      painter = window.setInterval(paint, 1000 / 30);
+
+      for (let step = 1; step <= total; step++) {
+        const started = performance.now();
+        if (step > 1) {
+          this.renderRoutes(sorted.slice(0, step));
+          compose(await rasterizeMapSvg(svgEl, svgW, svgH), step);
+          paint();
+        }
+        const wait = frameMs - (performance.now() - started);
+        if (wait > 0) await sleep(wait);
+      }
+      await sleep(1800); // hold the finished map
+
+      window.clearInterval(painter);
+      painter = null;
+      recorder.stop();
+      await stopped;
+      stream.getTracks().forEach((t) => t.stop());
+
+      const blob = new Blob(chunks, { type: mimeType.split(';')[0] });
+      if (blob.size === 0) throw new Error('empty recording');
+      const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aerolog_replay_${fileTag ? `${fileTag}_` : ''}${getTodayIso()}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      this.onToast('Replay video downloaded');
+    } catch {
+      if (recorder.state !== 'inactive') recorder.stop();
+      stream.getTracks().forEach((t) => t.stop());
+      this.onToast('Could not record the replay video');
+    } finally {
+      if (painter) window.clearInterval(painter);
+      this.recording = false;
+      this.renderRoutes();
+    }
+  }
+
   async exportShareCardPng(statsSummary: {
     total: number;
     upcomingCount: number;
@@ -484,25 +662,7 @@ export class WorldMapController {
       const svgW = vb && vb.width ? vb.width : svgEl.clientWidth || 720;
       const svgH = vb && vb.height ? vb.height : svgEl.clientHeight || 420;
 
-      const clone = svgEl.cloneNode(true) as SVGSVGElement;
-      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      clone.setAttribute('width', String(svgW));
-      clone.setAttribute('height', String(svgH));
-      const styleNode = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-      styleNode.textContent =
-        '.country-land{fill:#17233c;stroke:#263656;stroke-width:0.55px}.country-land.visited-country{fill:#1e355c;stroke:#38bdf8;stroke-opacity:.45}.graticule{fill:none;stroke:rgba(148,163,184,.08);stroke-width:.5px}.route-arc{fill:none;stroke-linecap:round}.route-arc.upcoming-arc{stroke-dasharray:5 4}';
-      clone.insertBefore(styleNode, clone.firstChild);
-
-      const svgXml = new XMLSerializer().serializeToString(clone);
-      const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('SVG render failed'));
-        img.src = svgUrl;
-      });
-      URL.revokeObjectURL(svgUrl);
+      const img = await rasterizeMapSvg(svgEl, svgW, svgH);
 
       const W = 1080;
       const H = 1920;
@@ -599,6 +759,47 @@ export class WorldMapController {
       this.onToast('Could not render share card');
     }
   }
+}
+
+const MAP_EXPORT_CSS =
+  '.country-land{fill:#17233c;stroke:#263656;stroke-width:0.55px}.country-land.visited-country{fill:#1e355c;stroke:#38bdf8;stroke-opacity:.45}.graticule{fill:none;stroke:rgba(148,163,184,.08);stroke-width:.5px}.route-arc{fill:none;stroke-linecap:round}.route-arc.upcoming-arc{stroke-dasharray:5 4}.route-arc-hit{display:none}';
+
+/** Draws the live map SVG (with the styles it needs inlined) into an image. */
+async function rasterizeMapSvg(svgEl: SVGSVGElement, width: number, height: number): Promise<HTMLImageElement> {
+  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', String(width));
+  clone.setAttribute('height', String(height));
+  const styleNode = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  styleNode.textContent = MAP_EXPORT_CSS;
+  clone.insertBefore(styleNode, clone.firstChild);
+
+  const svgXml = new XMLSerializer().serializeToString(clone);
+  const svgUrl = URL.createObjectURL(new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' }));
+  const img = new Image();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('SVG render failed'));
+      img.src = svgUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+  return img;
+}
+
+function pickReplayMimeType(): string | null {
+  const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1', 'video/mp4'];
+  return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || null;
+}
+
+function evenPx(n: number): number {
+  return Math.max(2, Math.round(n / 2) * 2);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 /** Fills the map's colour key: one entry per class with how many shown flights flew it. */
