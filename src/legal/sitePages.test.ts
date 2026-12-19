@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cspProblems, sha256Source } from '../../scripts/cspCheck';
+import { cspProblems, parseCsp, sha256Source } from '../../scripts/cspCheck';
 
 // npm test runs from the repository root
 const ROOT = process.cwd();
@@ -73,6 +73,12 @@ const PAGES: Array<{ file: string; hashedStyles: boolean }> = [
 for (const { file, hashedStyles } of PAGES) {
   test(`${file}: inline scripts${hashedStyles ? ' and styles' : ''} are allowed by hash, never by 'unsafe-inline'`, () => {
     assert.deepEqual(cspProblems(read(file), { hashedStyles }), []);
+  });
+  test(`${file}: forms cannot post anywhere and plugins cannot load`, () => {
+    // form-action has no default-src fallback, so each page sets it; the app's one form is handled in JS.
+    const csp = parseCsp(read(file));
+    assert.deepEqual(csp?.get('form-action'), ["'none'"]);
+    assert.ok(csp?.get('object-src')?.includes("'none'") || csp?.get('default-src')?.includes("'none'"));
   });
 }
 
