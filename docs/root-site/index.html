@@ -1,45 +1,132 @@
 <!DOCTYPE html>
 <!--
-  Home page for https://rounakzeon.github.io/ (the root of the github.io domain).
+  Home page for https://rounakzeon.github.io/ (the root of the github.io domain), the address given
+  to Google as AeroLog's "Application home page".
 
-  This file does NOT belong in the aerolog repository's site. Copy it to the root of a separate,
-  public repository named `rounakzeon.github.io`, next to the google….html file Search Console gives
-  you. See docs/publishing.md, "3. Prove you own the domain".
+  This file is not part of the aerolog site. Copy it to the root of the separate, public repository
+  named `rounakzeon.github.io`, next to the google….html file Search Console gives you. See
+  docs/publishing.md, "3. Prove you own the domain". The screenshots are served by the aerolog site
+  (public/home/), so they stay current without copying them.
+
+  The Content-Security-Policy below allows exactly the style block on this page by its SHA-256
+  hash. If you change the styles, src/legal/sitePages.test.ts prints the new hash to use.
 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'sha256-XiPyGQ0rYfdC0gT0lK3xC31HSDtokcVwK5QvRUYHKNM='; base-uri 'none'; form-action 'none'" />
   <meta name="theme-color" content="#060913" />
-  <meta name="description" content="AeroLog: a privacy-first personal flight map, airline checklist and Gmail flight scanner that runs entirely in your browser." />
-  <meta http-equiv="refresh" content="0; url=/aerolog/" />
-  <link rel="canonical" href="https://rounakzeon.github.io/aerolog/" />
-  <title>AeroLog</title>
+  <meta name="description" content="AeroLog is a free flight log for your browser: your flights on a world map, an airline checklist, and an optional read-only Gmail scan that runs on your device." />
+  <link rel="canonical" href="https://rounakzeon.github.io/" />
+  <link rel="icon" type="image/svg+xml" href="/aerolog/icon.svg" />
+  <title>AeroLog: your flights on a world map</title>
   <style>
-    :root { color-scheme: dark; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 16px;
-      box-sizing: border-box;
-      background: #060913;
-      color: #e6ebf5;
-      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      text-align: center;
-    }
-    a { color: #7cc4ff; }
-    h1 { margin: 0 0 8px; font-size: 1.75rem; }
-    p { margin: 8px 0; }
+    :root { color-scheme: dark; --bg: #060913; --card: #0d1424; --line: #1e293b; --text: #e6ebf5; --muted: #94a3b8; --accent: #38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    a { color: var(--accent); }
+    header, main, footer { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; padding-bottom: 20px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; color: var(--text); text-decoration: none; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; }
+    .button { display: inline-block; padding: 10px 18px; border-radius: 12px; background: #0ea5e9; color: #04111d; font-weight: 700; text-decoration: none; }
+    .button:hover, .button:focus-visible { background: var(--accent); }
+    .hero { padding: 32px 0 8px; }
+    h1 { margin: 0 0 12px; font-size: clamp(1.9rem, 5vw, 2.8rem); line-height: 1.15; }
+    h2 { margin: 48px 0 12px; font-size: 1.5rem; }
+    h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .lead { max-width: 680px; color: #cbd5e1; font-size: 1.1rem; }
+    .note { color: var(--muted); font-size: 0.95rem; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+    .card p { margin: 0; color: #cbd5e1; }
+    .shots { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 28px; }
+    figure { margin: 0; }
+    figure img { display: block; width: 100%; height: auto; border-radius: 20px; border: 1px solid var(--line); }
+    figcaption { margin-top: 8px; color: var(--muted); font-size: 0.9rem; text-align: center; }
+    ul { padding-left: 1.2rem; }
+    li { margin: 6px 0; }
+    footer { margin-top: 56px; padding-top: 20px; padding-bottom: 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9rem; }
+    footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 10px; }
   </style>
 </head>
 <body>
+  <header>
+    <a class="brand" href="/aerolog/"><img src="/aerolog/icon.svg" alt="" width="36" height="36" />AeroLog</a>
+    <a class="button" href="/aerolog/">Open AeroLog</a>
+  </header>
+
   <main>
-    <h1>AeroLog</h1>
-    <p>Your personal flight map and airline tracker, with an optional Gmail flight scanner that runs entirely in your browser.</p>
-    <p><a href="/aerolog/">Open AeroLog</a></p>
-    <p><a href="/aerolog/privacy.html">Privacy Policy</a> · <a href="/aerolog/terms.html">Terms of Service</a></p>
+    <section class="hero">
+      <h1>AeroLog: every flight you've taken, on a world map</h1>
+      <p class="lead">AeroLog is a free personal flight log that runs in your web browser. It draws your routes on a world map, counts your distance, airports, countries and airlines, and keeps a searchable log of every trip. It can find your past and upcoming flights in your booking emails, so you don't have to type them in.</p>
+      <p><a class="button" href="/aerolog/">Open AeroLog</a></p>
+      <p class="note">No download and no payment. Use it with your Google account, or without an account on this device. It also works offline and can be installed on your phone's home screen.</p>
+    </section>
+
+    <section class="shots" aria-label="Screenshots">
+      <figure>
+        <img src="/aerolog/home/map.jpg" width="390" height="844" alt="AeroLog's world map with flight routes between Delhi, Bengaluru, Dubai, Singapore and other airports, under totals for flights, distance, countries and airlines." />
+        <figcaption>Your routes on a world map</figcaption>
+      </figure>
+      <figure>
+        <img src="/aerolog/home/log.jpg" width="390" height="844" alt="The flight log, listing each flight with airline, flight number, route, date, times, booking reference and cabin." />
+        <figcaption>A searchable log of every flight</figcaption>
+      </figure>
+      <figure>
+        <img src="/aerolog/home/scan.jpg" width="390" height="844" alt="The Scan Email screen, offering to find flights in Gmail after signing in with Google, or to import emails without connecting Gmail." />
+        <figcaption>Find flights in your email</figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2>What you can do with AeroLog</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>See where you've been</h3>
+          <p>A world map of all your routes, with filters by year, airline, and past or upcoming trips. Replay your travels as an animation, or share a summary card.</p>
+        </div>
+        <div class="card">
+          <h3>Keep a flight log</h3>
+          <p>Every flight with its airline, flight number, airports, times, booking reference, seat and cabin. Search it, edit it, add flights to your calendar and find duplicates.</p>
+        </div>
+        <div class="card">
+          <h3>Tick off airlines</h3>
+          <p>An airline checklist shows which airlines you've flown and which you haven't, from a worldwide list.</p>
+        </div>
+        <div class="card">
+          <h3>Add flights your way</h3>
+          <p>Type them in, let AeroLog find them in Gmail, import a Gmail export (<code>.mbox</code>), saved emails (<code>.eml</code>) or PDF tickets, or paste the text of an e-ticket.</p>
+        </div>
+        <div class="card">
+          <h3>Keep your data</h3>
+          <p>Your log stays in your browser. Back it up to your own Google Drive, or export it as a file, whenever you like.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="google-data">
+      <h2>How AeroLog uses your Google data</h2>
+      <p>AeroLog has no server. Everything below happens inside your browser, on your device, and nothing from your Google account is ever sent to us or to anyone else.</p>
+      <ul>
+        <li><strong>Sign in with Google</strong> (optional): AeroLog receives your name, email address and profile picture, so it can keep each account's flights separate on a shared device.</li>
+        <li><strong>Gmail, read-only</strong> (optional, asked separately): only if you choose to scan, AeroLog searches your Gmail for airline booking confirmations, e-tickets and boarding passes. It reads those emails and their PDF attachments in your browser and keeps only the flight details it finds. It never sends, changes or deletes email, and the email content is never uploaded anywhere.</li>
+        <li><strong>Google Drive</strong> (optional): when you tap Drive Backup, AeroLog saves one backup file of your flight log in its own hidden app folder in your Google Drive. It cannot see any of your other Drive files.</li>
+      </ul>
+      <p>AeroLog's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. You can remove AeroLog's access at any time in <a href="https://myaccount.google.com/connections">your Google Account</a>. The <a href="/aerolog/privacy.html">Privacy Policy</a> gives the details.</p>
+    </section>
   </main>
+
+  <footer>
+    <nav aria-label="Site">
+      <a href="/aerolog/">Open AeroLog</a>
+      <a href="/aerolog/privacy.html">Privacy Policy</a>
+      <a href="/aerolog/terms.html">Terms of Service</a>
+      <a href="https://github.com/rounakzeon/aerolog">Source code</a>
+      <a href="https://github.com/rounakzeon/aerolog/issues">Contact</a>
+    </nav>
+    <p>AeroLog is made and published by the GitHub user rounakzeon. For questions, open an issue on GitHub; issues there are public, so please don't include personal information.</p>
+  </footer>
 </body>
 </html>
