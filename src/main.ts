@@ -3446,7 +3446,7 @@ function bindEvents(): void {
   });
 }
 
-/** Tells someone who used the app as AeroLog, once, about its new name and address. */
+/** Tells someone who used StubAtlas (formerly AeroLog) before its rename, once, about its new name and address. */
 function showRenameNoticeOnce(): void {
   let storage: Storage;
   try {

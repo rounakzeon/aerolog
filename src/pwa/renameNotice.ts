@@ -1,4 +1,4 @@
-// StubAtlas was called AeroLog, at rounakzeon.github.io/aerolog, until 19 December 2026. People who
+// StubAtlas (formerly AeroLog) lived at rounakzeon.github.io/aerolog until 19 December 2026. People who
 // used it before then are told once about the new name and address; new visitors never are.
 // Data saved before the rename still uses "aerolog_" keys (kept so nothing is lost), which is how a
 // returning user is recognised on their first visit after this notice shipped.
