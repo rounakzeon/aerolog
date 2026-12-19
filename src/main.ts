@@ -17,6 +17,7 @@ import {
   Eye,
   Globe,
   Globe2,
+  KeyRound,
   Lock,
   LogIn,
   LogOut,
@@ -73,6 +74,7 @@ import {
   AeroDB,
   STORAGE_KEYS,
   adoptDeviceDataInto,
+  deleteUserValue,
   eraseAccountData,
   loadUserValue,
   readLocalString,
@@ -126,19 +128,32 @@ import { renderDuplicateReviewHtml } from './components/duplicateReview';
 import { initPwaControls } from './pwa/installPrompt';
 import {
   AuthError,
+  GOOGLE_CLIENT_ID,
   cachedToken,
   consumeRedirectResult,
   fetchGoogleProfile,
   forgetToken,
+  forgetTokensFor,
   hasLiveTokens,
   restoreTabTokens,
   inAppBrowserName,
   isGoogleSignInConfigured,
+  isSharedGmailEnabled,
   preloadGoogleSignIn,
   requestGoogleAccess,
   revokeAllTokens,
+  revokeTokens,
   type GrantedToken
 } from './auth/googleAuth';
+import {
+  checkOwnClientId,
+  describeOwnKeyProblem,
+  ownKeyErrorText,
+  ownKeySetupValues,
+  pickGmailClient,
+  type GmailClientChoice
+} from './auth/gmailAccess';
+import { GmailForbiddenError } from './services/gmailScanCore';
 import { SCOPES, hasScope } from './auth/oauthCore';
 import { clearSession, getSession, isGuest, saveSession, setGuest, updateSession, type Session } from './auth/session';
 
@@ -157,6 +172,7 @@ const APP_ICONS = {
   Eye,
   Globe,
   Globe2,
+  KeyRound,
   Lock,
   LogIn,
   LogOut,
@@ -250,6 +266,8 @@ const state = {
   passengerFilter: parseStoredPassengerFilter(null),
   dismissedDuplicatePairs: [] as string[],
   airportCorrections: {} as AirportCorrections,
+  /** The signed-in account's own Google key for Gmail (a Client ID), if it set one up. */
+  ownGmailKey: null as string | null,
   ambiguousGroups: [] as AmbiguousDuplicateGroup[],
   selectedDuplicateIds: new Set<string>(),
   seenGroupIds: new Set<string>()
@@ -306,13 +324,14 @@ function saveAirportCorrections(): void {
 async function loadUserState(): Promise<void> {
   userStateLoaded = false;
   const keys = { ...STORAGE_KEYS };
-  const [flights, accounts, keywords, passengerFilter, dismissed, corrections] = await Promise.all([
+  const [flights, accounts, keywords, passengerFilter, dismissed, corrections, gmailKey] = await Promise.all([
     loadUserValue<unknown>(keys.FLIGHTS),
     loadUserValue<ConnectedAccount[]>(keys.ACCOUNTS),
     loadUserValue<ScanKeywords>(keys.KEYWORDS),
     loadUserValue<PassengerFilterConfig>(keys.PASSENGER_FILTER),
     loadUserValue<unknown>(keys.DISMISSED_DUPLICATES),
-    loadUserValue<AirportCorrections>(keys.AIRPORT_CORRECTIONS)
+    loadUserValue<AirportCorrections>(keys.AIRPORT_CORRECTIONS),
+    loadUserValue<unknown>(keys.GMAIL_KEY)
   ]);
   const parsed = parseStoredFlights(flights);
   state.flights = parsed.flights;
@@ -321,6 +340,8 @@ async function loadUserState(): Promise<void> {
   state.passengerFilter = parseStoredPassengerFilter(passengerFilter);
   state.dismissedDuplicatePairs = Array.isArray(dismissed) ? dismissed.filter((x): x is string => typeof x === 'string') : [];
   state.airportCorrections = corrections && typeof corrections === 'object' && !Array.isArray(corrections) ? corrections : {};
+  const ownKey = typeof gmailKey === 'string' ? checkOwnClientId(gmailKey) : null;
+  state.ownGmailKey = ownKey?.ok ? ownKey.clientId : null;
   userStateLoaded = true;
   if (parsed.rewrite) saveFlights();
 }
@@ -1345,6 +1366,31 @@ function commitAutoScannedResults(
 
 const GMAIL_SCOPE = SCOPES.gmailRead;
 
+/**
+ * The OAuth client for a Gmail request: the signed-in account's own key for its own Gmail, else
+ * AeroLog's shared client while the owner keeps shared Gmail on (see auth/gmailAccess.ts).
+ */
+function gmailClientFor(otherAccount: boolean): GmailClientChoice | null {
+  return pickGmailClient({
+    ownKey: getSession() ? state.ownGmailKey : null,
+    sharedClientId: GOOGLE_CLIENT_ID,
+    sharedOn: isSharedGmailEnabled(),
+    otherAccount
+  });
+}
+
+/** An error from a request made with the person's own key, in words that say what to fix; null otherwise. */
+function ownKeyProblemText(err: unknown, client: GmailClientChoice | null): string | null {
+  if (!client?.own) return null;
+  if (err instanceof GmailForbiddenError) return describeOwnKeyProblem('gmail_forbidden');
+  return err instanceof AuthError ? describeOwnKeyProblem(err.code) : null;
+}
+
+/** Google often shows a key's setup errors in its own window; closing it is all the app hears. */
+function ownKeyPopupClosedHint(client: GmailClientChoice | null): void {
+  if (client?.own) showToast('Google’s window closed. If it showed an error, see “Something went wrong?” under Use your own Google key.');
+}
+
 function goToTab(tab: typeof state.activeTab): void {
   document.querySelector<HTMLButtonElement>(`.nav-btn[data-tab="${tab}"]`)?.click();
 }
@@ -1433,7 +1479,11 @@ function renderAccountSection(): void {
     createIcons({ icons: APP_ICONS });
     return;
   }
-  const gmailOn = s.gmail === 'allowed';
+  const client = gmailClientFor(false);
+  const gmailOn = Boolean(client) && s.gmail === 'allowed';
+  const gmailStatus = !client ? 'Needs your own Google key' : gmailOn ? `On · read-only${client.own ? ' · your key' : ''}` : 'Off';
+  const gmailAction = !client ? 'own-key' : gmailOn ? 'scan' : 'allow-gmail';
+  const gmailLabel = !client ? 'Set up' : gmailOn ? 'Scan now' : 'Turn on';
   el.innerHTML = `
     <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3">
       <div class="flex items-center gap-3 min-w-0">
@@ -1446,12 +1496,13 @@ function renderAccountSection(): void {
       <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2.5">
         <div class="min-w-0">
           <div class="text-xs font-semibold text-white">Find flights in Gmail</div>
-          <div class="text-[11px] ${gmailOn ? 'text-emerald-300' : 'text-slate-400'}">${gmailOn ? 'On · read-only' : 'Off'}</div>
+          <div class="text-[11px] ${gmailOn ? 'text-emerald-300' : 'text-slate-400'}">${gmailStatus}</div>
         </div>
-        <button type="button" data-account-action="${gmailOn ? 'scan' : 'allow-gmail'}" class="${gmailOn ? BTN_SECONDARY : BTN_PRIMARY} shrink-0 !py-2">${gmailOn ? 'Scan now' : 'Turn on'}</button>
+        <button type="button" data-account-action="${gmailAction}" class="${gmailOn ? BTN_SECONDARY : BTN_PRIMARY} shrink-0 !py-2">${gmailLabel}</button>
       </div>
       <div class="flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-[11px] text-slate-400">
         ${gmailOn ? '<button type="button" data-account-action="gmail-off" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Turn off Gmail access</button>' : ''}
+        <button type="button" data-account-action="own-key" class="inline-flex items-center gap-1 underline decoration-slate-700 underline-offset-2 hover:text-white"><i data-lucide="key-round" class="h-3 w-3"></i>${state.ownGmailKey ? 'Your own Google key: on' : 'Use my own Google key'}</button>
         <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer" class="underline decoration-slate-700 underline-offset-2 hover:text-white">Manage access in your Google Account</a>
       </div>
       <button type="button" data-account-action="signout" class="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20 active:scale-95"><i data-lucide="log-out" class="h-4 w-4"></i><span>Sign out</span></button>
@@ -1469,8 +1520,24 @@ function renderGmailConnectPanel(): void {
     return;
   }
   const s = getSession();
+  const client = s ? gmailClientFor(false) : null;
+  const otherButton = (label: string) =>
+    gmailClientFor(true)
+      ? `<button type="button" data-account-action="scan-other" class="${BTN_SECONDARY}"><i data-lucide="user-plus" class="h-4 w-4"></i><span>${label}</span></button>`
+      : '';
+  const ownKeyLine = client?.own
+    ? '<p class="flex items-center gap-1.5 text-[11px] text-slate-400"><i data-lucide="key-round" class="h-3.5 w-3.5 text-sky-400"></i><span>Using your own Google key. <button type="button" data-account-action="own-key" class="underline underline-offset-2 hover:text-white">Manage</button></span></p>'
+    : '';
   let html: string;
-  if (!s) {
+  if (s && !client) {
+    html = `<div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 space-y-3">
+        <p class="text-xs text-slate-200">To read <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong>, AeroLog uses your own free Google key. Making one takes about 10 minutes, once.</p>
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <button type="button" data-account-action="own-key" class="${BTN_PRIMARY} flex-1"><i data-lucide="key-round" class="h-4 w-4"></i><span>Set up my Google key</span></button>
+          <button type="button" data-account-action="import-export" class="${BTN_SECONDARY}"><i data-lucide="upload" class="h-4 w-4"></i><span>Import a Gmail export</span></button>
+        </div>
+      </div>`;
+  } else if (!s) {
     html = `<div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 space-y-3">
         <p class="text-xs text-slate-200">Sign in with Google and AeroLog finds every flight booking in your Gmail.</p>
         <button type="button" data-account-action="signin" class="${BTN_PRIMARY} w-full sm:w-auto"><i data-lucide="log-in" class="h-4 w-4"></i><span>Continue with Google</span></button>
@@ -1480,16 +1547,18 @@ function renderGmailConnectPanel(): void {
         <div class="flex items-center gap-2 text-xs text-slate-300 min-w-0"><i data-lucide="circle-check" class="h-4 w-4 shrink-0 text-emerald-400"></i><span class="truncate">Read-only access to <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong></span></div>
         <div class="flex flex-col gap-2 sm:flex-row">
           <button type="button" data-account-action="scan" class="${BTN_PRIMARY} flex-1"><i data-lucide="mail-search" class="h-4 w-4"></i><span>Scan Gmail now</span></button>
-          <button type="button" data-account-action="scan-other" class="${BTN_SECONDARY}"><i data-lucide="user-plus" class="h-4 w-4"></i><span>Scan another Gmail account</span></button>
+          ${otherButton('Scan another Gmail account')}
         </div>
+        ${ownKeyLine}
       </div>`;
   } else {
     html = `<div class="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 space-y-3">
         <p class="text-xs text-slate-200">Let AeroLog read flight emails in <strong class="font-semibold text-white">${escapeHtml(s.email)}</strong>. Read-only, on this device.</p>
         <div class="flex flex-col gap-2 sm:flex-row">
           <button type="button" data-account-action="allow-gmail" class="${BTN_PRIMARY} flex-1"><i data-lucide="mail-check" class="h-4 w-4"></i><span>Allow &amp; find my flights</span></button>
-          <button type="button" data-account-action="scan-other" class="${BTN_SECONDARY}"><i data-lucide="user-plus" class="h-4 w-4"></i><span>Use another Gmail account</span></button>
+          ${otherButton('Use another Gmail account')}
         </div>
+        ${ownKeyLine}
       </div>`;
   }
   el.innerHTML = html;
@@ -1590,7 +1659,7 @@ function showGateIfNeeded(): void {
   if (!s) {
     if (!isGuest()) showGate('welcome');
     else hideGate();
-  } else if (!s.gmail && isGoogleSignInConfigured()) {
+  } else if (!s.gmail && gmailClientFor(false)) {
     showGate('gmail');
   } else {
     hideGate();
@@ -1672,7 +1741,7 @@ async function completeSignIn(token: GrantedToken): Promise<void> {
     syncPassengerFilterInputs();
   }
   renderAccountUi();
-  if (!session.gmail) {
+  if (!session.gmail && gmailClientFor(false)) {
     showGate('gmail');
   } else {
     hideGate();
@@ -1687,18 +1756,29 @@ function startGmailAllow(): void {
     startSignIn();
     return;
   }
+  const client = gmailClientFor(false);
+  if (!client) {
+    hideGate();
+    openOwnKeyModal();
+    return;
+  }
   const inGate = !document.getElementById('authGate')?.classList.contains('hidden');
   if (inGate) {
     setNote('authGmailNote', null);
     setButtonWaiting('allowGmailBtn', 'Waiting for Google…');
   }
-  requestGoogleAccess({ intent: 'gmail-allow', scopes: [GMAIL_SCOPE], loginHint: s.email })
+  requestGoogleAccess({ intent: 'gmail-allow', scopes: [GMAIL_SCOPE], loginHint: s.email, clientId: client.clientId })
     .then((token) => afterGmailGranted(token))
     .catch((err) => {
+      const closed = err instanceof AuthError && err.code === 'popup_closed';
+      if (closed) ownKeyPopupClosedHint(client);
+      const keyProblem = ownKeyProblemText(err, client);
       if (inGate) {
         resetButton('allowGmailBtn');
-        if (!(err instanceof AuthError && err.code === 'popup_closed')) setNote('authGmailNote', importInsteadNoteHtml(authErrorText(err)));
-      } else if (!(err instanceof AuthError && err.code === 'popup_closed')) {
+        if (!closed) setNote('authGmailNote', importInsteadNoteHtml(keyProblem || authErrorText(err)));
+      } else if (keyProblem) {
+        openOwnKeyModal(keyProblem);
+      } else if (!closed) {
         openFileImport(withImportHint(authErrorText(err)));
       }
     });
@@ -1804,7 +1884,14 @@ function continueAsGuest(): void {
 function scanGmail(loginHint = '', other = false): void {
   const s = getSession();
   const hint = (other ? '' : loginHint || s?.email || '').toLowerCase();
-  const cached = hint ? cachedToken(GMAIL_SCOPE, hint) : null;
+  const otherAccount = other || Boolean(s && hint && hint !== s.email.toLowerCase());
+  const client = gmailClientFor(otherAccount);
+  if (!client) {
+    if (otherAccount) openFileImport('Scanning another Gmail account needs a key made with that account. You can import its Gmail export instead.');
+    else openOwnKeyModal();
+    return;
+  }
+  const cached = hint ? cachedToken(GMAIL_SCOPE, hint, client.clientId) : null;
   if (cached) {
     void runGmailScanWithToken(cached);
     return;
@@ -1813,7 +1900,8 @@ function scanGmail(loginHint = '', other = false): void {
     intent: other ? 'gmail-scan-other' : 'gmail-scan',
     scopes: [GMAIL_SCOPE],
     loginHint: hint || undefined,
-    prompt: other ? 'select_account' : undefined
+    prompt: other ? 'select_account' : undefined,
+    clientId: client.clientId
   })
     .then((token) => {
       if (!hasScope(token.scopes, GMAIL_SCOPE)) {
@@ -1828,7 +1916,10 @@ function scanGmail(loginHint = '', other = false): void {
       void runGmailScanWithToken(token);
     })
     .catch((err) => {
-      if (!(err instanceof AuthError && err.code === 'popup_closed')) openFileImport(withImportHint(authErrorText(err)));
+      const keyProblem = ownKeyProblemText(err, client);
+      if (keyProblem) openOwnKeyModal(keyProblem);
+      else if (err instanceof AuthError && err.code === 'popup_closed') ownKeyPopupClosedHint(client);
+      else openFileImport(withImportHint(authErrorText(err)));
     });
 }
 
@@ -1877,6 +1968,12 @@ async function runGmailScanWithToken(token: GrantedToken): Promise<void> {
   } catch (err) {
     setScanProgress(false);
     forgetToken(token.accessToken);
+    const own = Boolean(token.clientId && token.clientId !== GOOGLE_CLIENT_ID);
+    const keyProblem = ownKeyProblemText(err, own ? { clientId: token.clientId as string, own } : null);
+    if (keyProblem) {
+      openOwnKeyModal(keyProblem);
+      return;
+    }
     const msg = err instanceof Error ? err.message : 'Gmail could not be read';
     openFileImport(withImportHint(`Gmail scan error: ${msg}`));
   } finally {
@@ -2006,13 +2103,126 @@ function handleAccountAction(action: string | null): void {
     case 'gmail-off':
       void turnOffGmail();
       break;
+    case 'own-key':
+      openOwnKeyModal();
+      break;
+    case 'import-export':
+      closeSettingsModal();
+      openFileImport();
+      break;
     case 'signout':
       openSignOutModal();
       break;
   }
 }
 
+// ---------------------------------------------------------------- your own Google key for Gmail
+
+function setOwnKeyNote(text: string | null): void {
+  const el = document.getElementById('ownKeyNote');
+  if (!el) return;
+  el.textContent = text || '';
+  el.classList.toggle('hidden', !text);
+}
+
+/** Shows the guide to making a Personal mode key, the key in use (if any) and, optionally, what went wrong. */
+function openOwnKeyModal(note?: string): void {
+  const s = getSession();
+  if (!s) {
+    startSignIn();
+    return;
+  }
+  const { origin, redirectUri } = ownKeySetupValues(document.baseURI);
+  const setText = (id: string, text: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+  setText('ownKeyAccount', s.email);
+  setText('ownKeyOrigin', origin);
+  setText('ownKeyRedirect', redirectUri);
+  setText('ownKeySavedId', state.ownGmailKey || '');
+  document.getElementById('ownKeySaved')?.classList.toggle('hidden', !state.ownGmailKey);
+  const save = document.getElementById('saveOwnKeyBtn');
+  if (save) save.textContent = state.ownGmailKey ? 'Use this key instead and find my flights' : 'Save and find my flights';
+  setOwnKeyNote(note || null);
+  const modal = document.getElementById('ownKeyModal');
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+  window.setTimeout(() => document.getElementById('ownKeyTitle')?.focus({ preventScroll: true }), 30);
+}
+
+function closeOwnKeyModal(): void {
+  const modal = document.getElementById('ownKeyModal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
+/** Saves the pasted Client ID for this account and starts a scan inside the same tap (popup rules). */
+function saveOwnKey(e: Event): void {
+  e.preventDefault();
+  const input = document.getElementById('ownKeyInput') as HTMLInputElement | null;
+  const check = checkOwnClientId(input?.value || '');
+  if (!check.ok) {
+    setOwnKeyNote(ownKeyErrorText(check.error));
+    input?.focus();
+    return;
+  }
+  if (!getSession()) return;
+  const previous = state.ownGmailKey;
+  if (previous && previous !== check.clientId) void revokeTokens(forgetTokensFor(previous));
+  state.ownGmailKey = check.clientId;
+  void saveUserValue(STORAGE_KEYS.GMAIL_KEY, check.clientId);
+  if (input) input.value = '';
+  closeOwnKeyModal();
+  closeSettingsModal();
+  renderAccountUi();
+  goToTab('scanner');
+  scanGmail();
+}
+
+/** Stops using the key: its tokens in this tab are dropped and revoked, and it is deleted from the device. */
+function removeOwnKey(): void {
+  const key = state.ownGmailKey;
+  if (!key) return;
+  state.ownGmailKey = null;
+  void revokeTokens(forgetTokensFor(key));
+  void deleteUserValue(STORAGE_KEYS.GMAIL_KEY);
+  closeOwnKeyModal();
+  renderAccountUi();
+  showToast('Your Google key was removed from AeroLog. To delete it at Google, delete its project in Google Cloud.');
+}
+
+function bindOwnKeyEvents(): void {
+  const modal = document.getElementById('ownKeyModal');
+  document.getElementById('ownKeyForm')?.addEventListener('submit', saveOwnKey);
+  document.getElementById('removeOwnKeyBtn')?.addEventListener('click', removeOwnKey);
+  document.getElementById('closeOwnKeyBtn')?.addEventListener('click', closeOwnKeyModal);
+  modal?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      closeOwnKeyModal();
+      return;
+    }
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-own-key-import]')) {
+      closeOwnKeyModal();
+      closeSettingsModal();
+      openFileImport();
+      return;
+    }
+    const copy = target.closest('[data-copy-from]');
+    if (!copy) return;
+    const text = document.getElementById(copy.getAttribute('data-copy-from') || '')?.textContent || '';
+    if (!text) return;
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => showToast('Copied'), () => fallbackCopy(text));
+    else fallbackCopy(text);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal?.classList.contains('hidden')) closeOwnKeyModal();
+  });
+}
+
 function bindAccountEvents(): void {
+  bindOwnKeyEvents();
   document.getElementById('googleSignInBtn')?.addEventListener('click', startSignIn);
   document.getElementById('continueGuestBtn')?.addEventListener('click', continueAsGuest);
   document.getElementById('allowGmailBtn')?.addEventListener('click', startGmailAllow);
@@ -2083,10 +2293,13 @@ async function initAccount(): Promise<void> {
       if (outcome.error.code !== 'access_denied' || outcome.intent !== 'signin') setNote('authGateNote', msg);
     } else if (outcome.intent === 'gmail-allow') {
       showGate('gmail');
-      setNote('authGmailNote', importInsteadNoteHtml(outcome.error.message));
+      const keyProblem = state.ownGmailKey ? describeOwnKeyProblem(outcome.error.code) : null;
+      setNote('authGmailNote', importInsteadNoteHtml(keyProblem || outcome.error.message));
     } else {
       showGateIfNeeded();
-      showToast(outcome.error.message);
+      const keyProblem = state.ownGmailKey && outcome.intent === 'gmail-scan' ? describeOwnKeyProblem(outcome.error.code) : null;
+      if (keyProblem) openOwnKeyModal(keyProblem);
+      else showToast(outcome.error.message);
     }
     return;
   }

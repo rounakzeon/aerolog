@@ -153,8 +153,11 @@ export function restoreTabTokens(): Promise<void> {
   return tokensRestored;
 }
 
-/** A token still good for a few minutes that carries `scope` (and belongs to `loginHint`, if given). */
-export function cachedToken(scope: string, loginHint = ''): GrantedToken | null {
+/**
+ * A token still good for a few minutes that carries `scope` (and belongs to `loginHint`, and was
+ * issued to `clientId`, if given).
+ */
+export function cachedToken(scope: string, loginHint = '', clientId = ''): GrantedToken | null {
   const now = Date.now();
   const hint = loginHint.toLowerCase();
   for (let i = tokens.length - 1; i >= 0; i--) {
@@ -164,6 +167,7 @@ export function cachedToken(scope: string, loginHint = ''): GrantedToken | null 
       persistTokens();
       continue;
     }
+    if (clientId && (t.clientId || GOOGLE_CLIENT_ID) !== clientId) continue;
     if (hasScope(t.scopes, scope) && (!hint || t.loginHint === hint)) return t;
   }
   return null;

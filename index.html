@@ -862,6 +862,58 @@
     </div>
   </div>
 
+  <!-- ================= MODAL: YOUR OWN GOOGLE KEY FOR GMAIL ================= -->
+  <!-- Links and screen names come from Google's own pages (docs/superpowers/plans/2026-12-19-phase-3-own-google-key.md). -->
+  <div id="ownKeyModal" role="dialog" aria-modal="true" aria-labelledby="ownKeyTitle" class="fixed inset-0 z-[55] hidden items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+    <div class="w-full max-w-md rounded-t-3xl border border-slate-700/80 bg-[#0d1323] p-5 shadow-2xl sm:rounded-3xl max-h-[90dvh] overflow-y-auto scrollbar-thin">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 id="ownKeyTitle" tabindex="-1" class="text-base font-bold text-white outline-none">Use your own Google key</h2>
+        <button id="closeOwnKeyBtn" type="button" aria-label="Close" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+      </div>
+      <div class="mt-4 space-y-4 text-xs leading-relaxed text-slate-300">
+        <p>AeroLog can read your Gmail with a free key from your own Google Cloud account instead of AeroLog's. Google doesn't need to review it, there is no user limit and nobody pays. Making one takes about 10 minutes, once.</p>
+        <p class="text-slate-400">The key works only for the Google account that makes it, so be signed in to Google as <strong id="ownKeyAccount" class="break-all text-white"></strong> for every step.</p>
+        <div id="ownKeyNote" role="alert" class="hidden rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-amber-100"></div>
+        <div id="ownKeySaved" class="hidden space-y-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+          <p class="text-emerald-100">AeroLog uses your key for this account's Gmail: <code id="ownKeySavedId" class="break-all text-white"></code></p>
+          <button id="removeOwnKeyBtn" type="button" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20">Remove key</button>
+        </div>
+        <ol class="list-decimal space-y-3 pl-4 marker:text-slate-500">
+          <li>Open Google's <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-300 underline underline-offset-2">Personal mode page</a>. It makes a project and a key in one go.</li>
+          <li>
+            For <strong class="text-white">Application type</strong>, choose <strong class="text-white">Web application</strong>, then add these two addresses:
+            <span class="mt-2 block text-[11px] text-slate-400">Authorized JavaScript origin</span>
+            <span class="mt-1 flex items-center gap-2"><code id="ownKeyOrigin" class="min-w-0 flex-1 break-all rounded-lg bg-slate-950 px-2 py-1.5 text-slate-100"></code><button type="button" data-copy-from="ownKeyOrigin" class="shrink-0 rounded-lg border border-slate-700 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white">Copy</button></span>
+            <span class="mt-2 block text-[11px] text-slate-400">Authorized redirect URI</span>
+            <span class="mt-1 flex items-center gap-2"><code id="ownKeyRedirect" class="min-w-0 flex-1 break-all rounded-lg bg-slate-950 px-2 py-1.5 text-slate-100"></code><button type="button" data-copy-from="ownKeyRedirect" class="shrink-0 rounded-lg border border-slate-700 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:text-white">Copy</button></span>
+            <span class="mt-2 block text-slate-400">If the page asks only for redirect URIs, add the origin afterwards: open the <a href="https://console.developers.google.com/auth/clients" target="_blank" rel="noopener noreferrer" class="text-sky-300 underline underline-offset-2">Clients page</a>, choose your key and add it under Authorized JavaScript origins.</span>
+          </li>
+          <li>Accept the terms and choose <strong class="text-white">Continue</strong>. Copy the <strong class="text-white">Client ID</strong>; it ends in <code class="text-slate-100">.apps.googleusercontent.com</code>. AeroLog never needs the client secret, so keep that to yourself.</li>
+          <li><a href="https://console.cloud.google.com/apis/enableflow;apiid=gmail.googleapis.com" target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-300 underline underline-offset-2">Turn on the Gmail API</a> for the same project (check the project name at the top of Google's page).</li>
+          <li>Paste the Client ID here.</li>
+        </ol>
+        <form id="ownKeyForm" class="space-y-2" novalidate>
+          <label for="ownKeyInput" class="block text-[11px] font-semibold text-slate-400">Client ID</label>
+          <input id="ownKeyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="1234567890-abc123.apps.googleusercontent.com" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs text-white placeholder:text-slate-600 focus:border-sky-500 focus:outline-none" />
+          <button id="saveOwnKeyBtn" type="submit" class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-md shadow-sky-500/20 transition hover:bg-sky-400 active:scale-95">Save and find my flights</button>
+        </form>
+        <details class="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          <summary class="cursor-pointer font-semibold text-slate-200">Something went wrong?</summary>
+          <ul class="mt-2 list-disc space-y-1.5 pl-4 text-slate-400">
+            <li><strong class="text-slate-200">redirect_uri_mismatch</strong> or <strong class="text-slate-200">origin_mismatch</strong>: the two addresses in step 2 must match exactly. Fix them on the Clients page, save, and try again in a few minutes.</li>
+            <li><strong class="text-slate-200">client_user_mismatch</strong>: you chose a different Google account from the one that made the key.</li>
+            <li><strong class="text-slate-200">Gmail refused access</strong>: the Gmail API is off for the key's project (step 4).</li>
+            <li>Work or school account: your administrator may need to allow Gmail access for your project.</li>
+            <li>Rather not set this up? <button type="button" data-own-key-import class="font-semibold text-sky-300 underline underline-offset-2">Import a Gmail export instead</button>.</li>
+          </ul>
+        </details>
+        <p class="text-[11px] text-slate-500">The key is a public ID, kept encrypted on this device for this account. Your email is still read only in this browser. <a href="./privacy.html#own-key" target="_blank" rel="noopener" class="text-slate-300 underline underline-offset-2 hover:text-white">Privacy Policy</a></p>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: SIGN OUT ================= -->
   <div id="signOutModal" role="dialog" aria-modal="true" aria-labelledby="signOutTitle" class="fixed inset-0 z-[55] hidden items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
     <div class="w-full max-w-sm rounded-t-3xl border border-slate-700/80 bg-[#0d1323] p-5 shadow-2xl sm:rounded-3xl">
