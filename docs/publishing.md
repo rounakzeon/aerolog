@@ -13,9 +13,9 @@ This checklist covers what Google needs before any Google user can sign in to St
 | No third-party trackers or font services | Fonts ship with the app; strict Content Security Policy | Done |
 | Data encrypted on the device; free security scans | [`src/storage/vault.ts`](../src/storage/vault.ts), [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md) | Done |
 | Gmail with each person's own free Google key, and a switch to stop offering StubAtlas's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
-| New name and address in Google's settings: app name StubAtlas, links and redirect URI under `/stubatlas/` | Google Cloud Console (section 2, "Renaming the app") | Redirect URI done; app name and links: **Owner** |
-| Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
-| Domain ownership: the root, `https://rounakzeon.github.io/`, verified in Search Console and used as the Branding home page | Google Search Console (section 3, parts B–C) | **Owner** |
+| New name and address in Google's settings: app name StubAtlas, links and redirect URI under `/stubatlas/` | Google Cloud Console (section 2, "Renaming the app") | Redirect URI, app name and links done; **Verify Branding** and **Publish branding** from 21 December 2026: **Owner** |
+| Google Auth platform: Branding, Audience, Data access | Google Cloud Console | Branding filled in; Audience and Data access: **Owner** |
+| Domain ownership: the root, `https://rounakzeon.github.io/`, verified in Search Console and used as the Branding home page | Google Search Console (section 3, parts B–C) | Done (verified on 20 December 2026). Keep `google7a59c73f0d97ac57.html` in the root repository |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
 
 ## 1. What works before Google verifies the app
