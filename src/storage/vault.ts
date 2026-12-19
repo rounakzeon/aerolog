@@ -7,10 +7,15 @@
  * with a fresh random 12-byte IV; GCM's tag makes a changed value fail to open instead of decoding
  * to garbage.
  *
- * What this protects against: data read from the browser's files on disk, a backup of the profile,
- * or another program reading the storage files, without the browser running AeroLog. It does not
- * protect against code running inside AeroLog's page (that code can ask the browser to decrypt), so
- * the Content-Security-Policy remains the defence against injected scripts.
+ * What this protects against: casual reading of the storage files. A search of the disk, a file
+ * sync or backup tool, or a storage viewer finds sealed text, not tokens or flight details.
+ *
+ * What it does not protect against: someone who copies the whole browser profile. "Non-extractable"
+ * only stops scripts from exporting the key; the browser still writes the key into this profile's
+ * IndexedDB files, which browsers keep unencrypted (apart from any disk encryption the system
+ * uses), so with effort it can be recovered from a copy.
+ * Nor does it protect against code running inside AeroLog's page (that code can ask the browser to
+ * decrypt), so the Content-Security-Policy remains the defence against injected scripts.
  */
 
 export interface SealedBox {
