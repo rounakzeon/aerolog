@@ -155,6 +155,32 @@ test('someone who used AeroLog sees the new-name notice once; a new visitor neve
   await fresh.page.context().close();
 });
 
+test('“Continue with Google” reaches Google’s sign-in (blocked in this test) without page errors', async () => {
+  const { page, problems } = await openApp();
+  const google: string[] = [];
+  await page.context().route(/^https:\/\/accounts\.google\.com\//, (route) => {
+    google.push(route.request().url());
+    return route.abort();
+  });
+  await page.click('#googleSignInBtn');
+  await page.waitForTimeout(2500);
+  assert.ok(google.length > 0, 'no request to accounts.google.com');
+  assert.deepEqual(problems, []);
+  await page.context().close();
+});
+
+test('settings and the tabs open for someone using the app without an account', async () => {
+  const { page, problems } = await openApp();
+  await page.click('#continueGuestBtn');
+  await page.click('#openSettingsBtn');
+  await page.locator('#settingsModal').waitFor({ state: 'visible' });
+  await page.click('#closeSettingsModalBtn');
+  await page.locator('#settingsModal').waitFor({ state: 'hidden' });
+  for (const tab of ['flights', 'airlines', 'scanner', 'map']) await page.click(`nav [data-tab="${tab}"]`);
+  assert.deepEqual(problems, []);
+  await page.context().close();
+});
+
 test('the privacy policy and terms load', async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
