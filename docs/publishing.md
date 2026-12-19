@@ -13,7 +13,7 @@ This checklist covers what Google needs before any Google user can sign in to St
 | No third-party trackers or font services | Fonts ship with the app; strict Content Security Policy | Done |
 | Data encrypted on the device; free security scans | [`src/storage/vault.ts`](../src/storage/vault.ts), [`security-scan-2026-12-19.md`](security-scan-2026-12-19.md) | Done |
 | Gmail with each person's own free Google key, and a switch to stop offering StubAtlas's own Gmail access | Settings → Use my own Google key; the `SHARED_GMAIL` repository variable | Done. The switch stays off until you need it (section 5) |
-| New name and address in Google's settings: app name StubAtlas, links and redirect URI under `/stubatlas/` | Google Cloud Console (section 2, "Renaming the app") | **Owner** |
+| New name and address in Google's settings: app name StubAtlas, links and redirect URI under `/stubatlas/` | Google Cloud Console (section 2, "Renaming the app") | Redirect URI done; app name and links: **Owner** |
 | Google Auth platform: Branding, Audience, Data access | Google Cloud Console | **Owner** |
 | Domain ownership | Google Search Console | **Owner** |
 | Verification for Gmail access (restricted scope) | Google Cloud Console → Verification centre | **Owner** |
@@ -50,7 +50,7 @@ In [Google Cloud Console](https://console.cloud.google.com/auth/overview), open 
 So: if a verification is in progress, cancel it first. Set **App name** to `StubAtlas`, click **Verify Branding**, then **Publish branding** within 7 days, and only then submit (or resubmit) the Gmail verification. Until you publish, Google's screens still say AeroLog while the app says StubAtlas.
 
 **The new address.** The repository was renamed from `aerolog` to `stubatlas` on 19 December 2026, so the app moved from `https://rounakzeon.github.io/aerolog/` to `https://rounakzeon.github.io/stubatlas/`. Two settings follow it:
-- **Clients → your Web client → Authorized redirect URIs:** add `https://rounakzeon.github.io/stubatlas/oauth-callback.html` and save. Sign-in in a browser tab uses Google's own popup, which needs only the JavaScript origin (unchanged), so it keeps working. Sign-in from the installed home-screen app, and the app's own popup when Google's script can't load, fail with `redirect_uri_mismatch` until you add it. You can remove the old `/aerolog/` URI once the new one works.
+- **Clients → your Web client → Authorized redirect URIs:** add `https://rounakzeon.github.io/stubatlas/oauth-callback.html` and save (done on 19 December 2026). Sign-in in a browser tab uses Google's own popup, which needs only the JavaScript origin (unchanged), so it keeps working. Sign-in from the installed home-screen app, and the app's own popup when Google's script can't load, fail with `redirect_uri_mismatch` until you add it. You can remove the old `/aerolog/` URI once the new one works.
 - **Branding:** the privacy policy and terms links are now under `/stubatlas/` (the table above). Change them in the same draft as the app name.
 
 The old address keeps working for people who have it: section 7.
