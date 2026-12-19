@@ -93,3 +93,14 @@ export function describeOwnKeyProblem(code: string): string | null {
       return null;
   }
 }
+
+/**
+ * For an error that came back through a full-page redirect: the own-key wording only when the
+ * request was made with the person's own key (`clientId`, from the request's pending record), and
+ * that key is still theirs. A rescan of another account goes through the shared client, and its
+ * errors keep Google's own wording.
+ */
+export function redirectKeyProblem(o: { clientId?: string; code: string }, ownKey: string | null): string | null {
+  if (!ownKey || !o.clientId || o.clientId !== ownKey) return null;
+  return describeOwnKeyProblem(o.code);
+}

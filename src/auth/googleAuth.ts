@@ -73,6 +73,8 @@ export interface AccessRequest {
 export interface RedirectOutcome {
   intent: AuthIntent;
   loginHint: string;
+  /** The client that asked (the person's own key, or unset/the shared client). */
+  clientId?: string;
   token?: GrantedToken;
   error?: AuthError;
 }
@@ -253,16 +255,26 @@ export async function fetchGoogleProfile(accessToken: string): Promise<GooglePro
   return profile;
 }
 
-async function finishResponse(hash: string, search: string, expected?: string): Promise<{ intent: AuthIntent; loginHint: string; token: GrantedToken }> {
+async function finishResponse(
+  hash: string,
+  search: string,
+  expected?: string
+): Promise<{ intent: AuthIntent; loginHint: string; clientId?: string; token: GrantedToken }> {
   const parsed = parseAuthResponse(hash, search);
   if (!parsed) throw new AuthError('no_response');
   if (expected && parsed.state !== expected) throw new AuthError('state_mismatch');
   const pending = takePending(localStorage, parsed.state);
   if (!pending) throw new AuthError('state_mismatch');
-  if (parsed.kind === 'error') throw Object.assign(new AuthError(parsed.error), { intent: pending.intent });
-  const token = await verifyToken(parsed.accessToken, pending.loginHint || '', expectedAudience(pending, GOOGLE_CLIENT_ID));
+  const about = { intent: pending.intent, clientId: pending.clientId };
+  if (parsed.kind === 'error') throw Object.assign(new AuthError(parsed.error), about);
+  let token: GrantedToken;
+  try {
+    token = await verifyToken(parsed.accessToken, pending.loginHint || '', expectedAudience(pending, GOOGLE_CLIENT_ID));
+  } catch (err) {
+    throw Object.assign(err instanceof AuthError ? err : new AuthError('unknown'), about);
+  }
   remember(token);
-  return { intent: pending.intent, loginHint: pending.loginHint || '', token };
+  return { intent: pending.intent, loginHint: pending.loginHint || '', clientId: pending.clientId, token };
 }
 
 // ---------------------------------------------------------------- Google's sign-in library
@@ -503,10 +515,10 @@ export async function consumeRedirectResult(): Promise<RedirectOutcome | null> {
   if (!parsed) return null;
   try {
     const r = await finishResponse(hash, search);
-    return { intent: r.intent, loginHint: r.loginHint, token: r.token };
+    return { intent: r.intent, loginHint: r.loginHint, clientId: r.clientId, token: r.token };
   } catch (err) {
     const e = err instanceof AuthError ? err : new AuthError('unknown');
-    const intent = (err as { intent?: AuthIntent }).intent || 'signin';
-    return { intent, loginHint: '', error: e };
+    const { intent, clientId } = err as { intent?: AuthIntent; clientId?: string };
+    return { intent: intent || 'signin', loginHint: '', clientId, error: e };
   }
 }

@@ -116,6 +116,7 @@ import { normalizeCabin } from './data/cabins';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
 import { fileImportSummary, importEmailFiles } from './services/fileImport';
 import { takeRenameNotice } from './pwa/renameNotice';
+import { createChangeSignal, type ChangeSignal } from './storage/changeSignal';
 import { attachAutocomplete } from './components/autocomplete';
 import {
   applyAirportEdit,
@@ -152,6 +153,7 @@ import {
   ownKeyErrorText,
   ownKeySetupValues,
   pickGmailClient,
+  redirectKeyProblem,
   type GmailClientChoice
 } from './auth/gmailAccess';
 import { GmailForbiddenError } from './services/gmailScanCore';
@@ -2156,7 +2158,8 @@ function saveOwnKey(e: Event): void {
   const previous = state.ownGmailKey;
   if (previous && previous !== check.clientId) void revokeTokens(forgetTokensFor(previous));
   state.ownGmailKey = check.clientId;
-  void saveUserValue(STORAGE_KEYS.GMAIL_KEY, check.clientId);
+  const keyName = STORAGE_KEYS.GMAIL_KEY;
+  void saveUserValue(keyName, check.clientId).then(() => settingsSignal?.announce(keyName));
   if (input) input.value = '';
   closeOwnKeyModal();
   closeSettingsModal();
@@ -2171,13 +2174,33 @@ function removeOwnKey(): void {
   if (!key) return;
   state.ownGmailKey = null;
   void revokeTokens(forgetTokensFor(key));
-  void deleteUserValue(STORAGE_KEYS.GMAIL_KEY);
+  const keyName = STORAGE_KEYS.GMAIL_KEY;
+  void deleteUserValue(keyName).then(() => settingsSignal?.announce(keyName));
   closeOwnKeyModal();
   renderAccountUi();
   showToast('Your Google key was removed from StubAtlas. To delete it at Google, delete its project in Google Cloud.');
 }
 
+/** Tells other open tabs when this one saves or removes the account's own Google key. */
+let settingsSignal: ChangeSignal | null = null;
+
+/** Another tab saved or removed this account's own Google key: use what's stored now. */
+async function reloadOwnKey(): Promise<void> {
+  const stored = await loadUserValue<unknown>(STORAGE_KEYS.GMAIL_KEY);
+  const check = typeof stored === 'string' ? checkOwnClientId(stored) : null;
+  const next = check?.ok ? check.clientId : null;
+  const previous = state.ownGmailKey;
+  if (next === previous) return;
+  // the other tab already revoked the old key's access at Google; just stop using its tokens here
+  if (previous) forgetTokensFor(previous);
+  state.ownGmailKey = next;
+  renderAccountUi();
+}
+
 function bindOwnKeyEvents(): void {
+  settingsSignal = createChangeSignal('stubatlas-settings', (key) => {
+    if (key === STORAGE_KEYS.GMAIL_KEY) void reloadOwnKey();
+  });
   const modal = document.getElementById('ownKeyModal');
   document.getElementById('ownKeyForm')?.addEventListener('submit', saveOwnKey);
   document.getElementById('removeOwnKeyBtn')?.addEventListener('click', removeOwnKey);
@@ -2278,11 +2301,12 @@ async function initAccount(): Promise<void> {
       if (outcome.error.code !== 'access_denied' || outcome.intent !== 'signin') setNote('authGateNote', msg);
     } else if (outcome.intent === 'gmail-allow') {
       showGate('gmail');
-      const keyProblem = state.ownGmailKey ? describeOwnKeyProblem(outcome.error.code) : null;
+      const keyProblem = redirectKeyProblem({ clientId: outcome.clientId, code: outcome.error.code }, state.ownGmailKey);
       setNote('authGmailNote', importInsteadNoteHtml(keyProblem || outcome.error.message));
     } else {
       showGateIfNeeded();
-      const keyProblem = state.ownGmailKey && outcome.intent === 'gmail-scan' ? describeOwnKeyProblem(outcome.error.code) : null;
+      const keyProblem =
+        outcome.intent === 'gmail-scan' ? redirectKeyProblem({ clientId: outcome.clientId, code: outcome.error.code }, state.ownGmailKey) : null;
       if (keyProblem) openOwnKeyModal(keyProblem);
       else showToast(outcome.error.message);
     }

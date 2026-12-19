@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  redirectKeyProblem,
   checkOwnClientId,
   describeOwnKeyProblem,
   ownKeySetupValues,
@@ -84,4 +85,16 @@ test('own-key problems name what to fix', () => {
   assert.match(describeOwnKeyProblem('gmail_forbidden') || '', /Gmail API/);
   assert.equal(describeOwnKeyProblem('access_denied'), null);
   assert.equal(describeOwnKeyProblem('popup_closed'), null);
+});
+
+test('redirectKeyProblem: an error is blamed on the own key only when the own key asked', () => {
+  const own = '111111111111-ownkeyownkeyownkeyownkeyownkey.apps.googleusercontent.com';
+  const shared = '543704686126-llk5sn5boek26r8o884vs8enuq3qqvv2.apps.googleusercontent.com';
+  // rescanning another account goes through the shared client: not the own key's fault
+  assert.equal(redirectKeyProblem({ clientId: shared, code: 'redirect_uri_mismatch' }, own), null);
+  assert.equal(redirectKeyProblem({ code: 'redirect_uri_mismatch' }, own), null);
+  assert.match(redirectKeyProblem({ clientId: own, code: 'redirect_uri_mismatch' }, own) || '', /redirect URI/);
+  // the own key was removed meanwhile, or this error says nothing about keys
+  assert.equal(redirectKeyProblem({ clientId: own, code: 'redirect_uri_mismatch' }, null), null);
+  assert.equal(redirectKeyProblem({ clientId: own, code: 'access_denied' }, own), null);
 });
