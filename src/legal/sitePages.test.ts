@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { cspProblems, sha256Source } from '../../scripts/cspCheck';
 
 // npm test runs from the repository root
 const ROOT = process.cwd();
@@ -57,4 +58,35 @@ test('root home page screenshots exist and are described', () => {
     assert.ok(existsSync(resolve(ROOT, 'public/home', file)), `public/home/${file} is missing`);
     assert.match(tag, /\salt="[^"]+"/, `screenshot without alt text: ${tag}`);
   }
+});
+
+// ---------------------------------------------------------------- Content Security Policies
+
+const PAGES: Array<{ file: string; hashedStyles: boolean }> = [
+  { file: 'index.html', hashedStyles: false }, // D3 and the app set style attributes, so style-src keeps 'unsafe-inline'
+  { file: 'oauth-callback.html', hashedStyles: true },
+  { file: 'privacy.html', hashedStyles: true },
+  { file: 'terms.html', hashedStyles: true },
+  { file: ROOT_PAGE, hashedStyles: true }
+];
+
+for (const { file, hashedStyles } of PAGES) {
+  test(`${file}: inline scripts${hashedStyles ? ' and styles' : ''} are allowed by hash, never by 'unsafe-inline'`, () => {
+    assert.deepEqual(cspProblems(read(file), { hashedStyles }), []);
+  });
+}
+
+test('the CSP check catches a block the build rewrote and a policy that allows unsafe-inline', () => {
+  const page = (policy: string, body: string) =>
+    `<meta http-equiv="Content-Security-Policy" content="${policy}" /><!-- <style>not this</style> -->${body}`;
+  const css = 'p { color: red; }';
+  assert.deepEqual(cspProblems(page(`style-src ${sha256Source(css)}`, `<style>${css}</style>`), { hashedStyles: true }), []);
+  assert.deepEqual(
+    cspProblems(page(`style-src ${sha256Source(css)}`, '<style>p{color:red}</style>'), { hashedStyles: true }),
+    [`add ${sha256Source('p{color:red}')} to style-src`]
+  );
+  assert.deepEqual(cspProblems(page("script-src 'self' 'unsafe-inline'", '<script src="a.js"></script>'), { hashedStyles: false }), [
+    "script-src allows 'unsafe-inline'"
+  ]);
+  assert.deepEqual(cspProblems('<p>no policy</p>', { hashedStyles: false }), ['no Content-Security-Policy meta tag']);
 });

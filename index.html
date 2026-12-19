@@ -7,7 +7,7 @@
   <meta name="description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
   <meta property="og:title" content="AeroLog — Personal Flight & Airline Tracker" />
   <meta property="og:description" content="Privacy-first interactive world flight map, country airline checklist, and automatic client-side Gmail & PDF flight scanner." />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; worker-src 'self' blob:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ME+x6mOqFnfUmYtjXG5ibTOG2tY6EQhjc458zUhouAY=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://davidmegginson.github.io https://raw.githubusercontent.com https://gmail.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; worker-src 'self' blob:;" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -885,6 +885,8 @@
   </div>
 
   <script type="module" src="/src/main.ts"></script>
+  <!-- The Content-Security-Policy above allows the script below by its SHA-256 hash: change one and
+       the other must change too (src/legal/sitePages.test.ts prints the new hash). -->
   <script>
     // Safety net: if a host ever serves this file unbuilt (GitHub's branch-based Pages build can
     // briefly publish the raw source), show a short notice and reload instead of a broken page.

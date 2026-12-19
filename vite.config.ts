@@ -2,6 +2,30 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import type { Plugin } from 'vite';
+import { cspProblems } from './scripts/cspCheck';
+
+/**
+ * Fails the build if a page we ship has an inline script (or, outside the app page, an inline style)
+ * that its own Content-Security-Policy would block. Checked on the final HTML, after Vite has
+ * minified it, because that is what the browser hashes.
+ */
+function cspHashCheck(): Plugin {
+  return {
+    name: 'aerolog-csp-hash-check',
+    apply: 'build',
+    enforce: 'post',
+    // writeBundle: Vite adds the HTML pages to the bundle late, so check what was actually written
+    writeBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'asset' || !file.fileName.endsWith('.html')) continue;
+        const html = typeof file.source === 'string' ? file.source : new TextDecoder().decode(file.source);
+        const problems = cspProblems(html, { hashedStyles: file.fileName !== 'index.html' });
+        if (problems.length) this.error(`${file.fileName}: ${problems.join('; ')}`);
+      }
+    }
+  };
+}
 
 export default defineConfig({
   base: './',
@@ -34,6 +58,7 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
+    cspHashCheck(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
