@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import type { Plugin } from 'vite';
-import { cspProblems } from './scripts/cspCheck';
+import { cspProblems } from './scripts/cspCheck.ts';
 
 /**
  * Fails the build if a page we ship has an inline script (or, outside the app page, an inline style)
@@ -45,12 +45,12 @@ export default defineConfig({
     assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
+        main: resolve(import.meta.dirname, 'index.html'),
         // Google sends users back here after sign-in (must be an Authorized redirect URI)
-        oauthCallback: resolve(__dirname, 'oauth-callback.html'),
+        oauthCallback: resolve(import.meta.dirname, 'oauth-callback.html'),
         // public pages linked from the app and from Google's consent screen
-        privacy: resolve(__dirname, 'privacy.html'),
-        terms: resolve(__dirname, 'terms.html')
+        privacy: resolve(import.meta.dirname, 'privacy.html'),
+        terms: resolve(import.meta.dirname, 'terms.html')
       }
     },
     // licences and notices of every bundled open-source package, linked from the Terms page

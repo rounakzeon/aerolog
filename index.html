@@ -503,12 +503,12 @@
 
       <!-- Card 2: Import emails without Gmail access (Gmail export, saved emails, PDFs, pasted text) -->
       <div id="fileImportCard" class="glass-card rounded-2xl p-4 space-y-3 scroll-mt-4">
-        <button id="toggleManualFallbackBtn" type="button" aria-expanded="false" aria-controls="manualFallbackBody" class="flex w-full items-center justify-between text-left">
+        <button id="toggleManualFallbackBtn" type="button" aria-expanded="false" aria-controls="manualFallbackBody" class="group flex w-full items-center justify-between text-left">
           <div>
             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Import emails without connecting Gmail</h3>
-            <p class="text-[11px] text-slate-400">Gmail exports (.mbox), saved emails (.eml) and PDF tickets, read on this device</p>
+            <p class="text-[11px] text-slate-400">Gmail exports (Takeout .zip or .mbox), saved emails (.eml) and PDF tickets, read on this device</p>
           </div>
-          <i data-lucide="chevron-down" class="h-4 w-4 text-slate-400"></i>
+          <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform group-aria-expanded:rotate-180"></i>
         </button>
 
         <div id="manualFallbackBody" class="hidden space-y-3.5 pt-2 border-t border-slate-800/80">
@@ -532,7 +532,7 @@
                 <li>On a computer, open Gmail and search with <strong class="text-white">Copy Gmail Query</strong> (the button above).</li>
                 <li>Select all results (<span class="text-white">“Select all conversations that match this search”</span>), then <strong class="text-white">Label as</strong> and create a label such as <span class="font-mono-code text-sky-200">StubAtlas flights</span>.</li>
                 <li>Go to <a href="https://takeout.google.com/" target="_blank" rel="noopener" class="font-semibold text-sky-300 underline decoration-sky-700 underline-offset-2 hover:text-sky-200">takeout.google.com</a>, choose only <strong class="text-white">Mail</strong>, pick just that label in Mail’s options, then create the export.</li>
-                <li>Google emails you a download link, usually the same day. Download it, open the <span class="font-mono-code text-sky-200">.zip</span>, and choose the <span class="font-mono-code text-sky-200">.mbox</span> file inside here.</li>
+                <li>Google emails you a download link, usually the same day. Download it and choose the <span class="font-mono-code text-sky-200">.zip</span> (or <span class="font-mono-code text-sky-200">.tgz</span>) here as it is: there’s no need to open it first.</li>
               </ol>
               <p class="text-[11px] text-slate-400">Google keeps the download for about 7 days. Your emails are read on this device and never uploaded.</p>
             </div>
@@ -543,9 +543,9 @@
               <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 border border-slate-700 text-sky-400">
                 <i data-lucide="upload-cloud" class="h-5 w-5"></i>
               </div>
-              <span class="text-xs font-semibold text-white">Tap to select .mbox, .eml, .pdf or .txt files</span>
+              <span class="text-xs font-semibold text-white">Tap to select a Takeout .zip, or .mbox, .eml, .pdf or .txt files</span>
               <span class="text-[11px] text-slate-400">Finds flights in Gmail exports, saved emails &amp; PDF boarding passes, right in your browser</span>
-              <input id="emlFileInput" type="file" multiple accept=".mbox,.eml,.pdf,.txt,.html,.msg" class="hidden" />
+              <input id="emlFileInput" type="file" multiple accept=".zip,.tgz,.gz,.tar,.mbox,.eml,.pdf,.txt,.html,.msg" class="hidden" />
             </label>
           </div>
 

@@ -57,6 +57,11 @@ jobs:
           fi
           npm run build
 
+      - name: Browser checks (Chromium)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:

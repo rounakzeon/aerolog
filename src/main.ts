@@ -114,7 +114,7 @@ import { extractTextFromPdfBytes } from './parsers/pdfParser';
 import { WorldMapController, cabinChipHtml, renderRouteListHtml } from './map/worldMap';
 import { normalizeCabin } from './data/cabins';
 import { executeLiveGmailScan, runDriveAppDataSync } from './services/gmailSync';
-import { importEmailFiles, type FileImportStats } from './services/fileImport';
+import { fileImportSummary, importEmailFiles } from './services/fileImport';
 import { attachAutocomplete } from './components/autocomplete';
 import {
   applyAirportEdit,
@@ -1840,22 +1840,6 @@ function openFileImport(note?: string): void {
 function importInsteadOfGmail(): void {
   skipGmail();
   openFileImport();
-}
-
-function fileImportSummary(stats: FileImportStats, found: number): string {
-  if (stats.archives.length) {
-    return `${stats.archives[0]} is a compressed download. Open it and choose the .mbox file inside.`;
-  }
-  const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
-  const head =
-    stats.messages === stats.files
-      ? `Scanned ${count(stats.files, 'file')}`
-      : `Read ${count(stats.messages, 'email')} from ${count(stats.files, 'file')}`;
-  const extras = [
-    stats.failed > 0 ? `${stats.failed.toLocaleString()} could not be read` : '',
-    stats.oversized > 0 ? `${stats.oversized.toLocaleString()} too large to read` : ''
-  ].filter(Boolean);
-  return `${head}: ${count(found, 'flight')} found${extras.map((x) => ` · ${x}`).join('')}`;
 }
 
 /** Withdraws Gmail permission: stops scanning and removes StubAtlas's access at Google when this tab can. */

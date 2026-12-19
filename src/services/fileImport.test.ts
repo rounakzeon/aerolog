@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { importEmailFiles, type FileImportOptions } from './fileImport';
+import { gzipSync } from 'node:zlib';
+import { fileImportSummary, importEmailFiles, type FileImportOptions } from './fileImport';
+import { makeTar, makeZip } from '../parsers/__fixtures__/node/archives';
 import { CURATED_AIRPORTS } from '../data/airports';
 import { CURATED_AIRLINES } from '../data/airlines';
 import {
@@ -164,11 +166,67 @@ test('.mbox: an email with an unrelated PDF is skipped after its PDF is read', a
   assert.equal(stats.skippedNotFlight, 1);
 });
 
-test('a .zip download is refused with its name, nothing read', async () => {
+test('a Google Takeout .zip is read: its .mbox inside is scanned, other files are left alone', async () => {
+  const zip = makeZip([
+    { name: 'Takeout/archive_browser.html', data: Buffer.from(`<p>${AIR_ASTANA_HTML}</p>`) },
+    { name: 'Takeout/Mail/All mail Including Spam and Trash.mbox', data: Buffer.from(mbox([NEWSLETTER_EML, AIR_ASTANA_EML])) }
+  ]);
+  const { candidates, stats } = await importEmailFiles([file(zip, 'takeout-001.zip')], noPdf, options());
+  assert.deepEqual(candidates.map(summary), ['KC 858 SCO-ALA 2026-01-01']);
+  assert.equal(stats.files, 1);
+  assert.equal(stats.messages, 2);
+  assert.equal(stats.skippedNotFlight, 1);
+  assert.deepEqual(stats.archives, []);
+  assert.deepEqual(stats.emptyArchives, []);
+});
+
+test('a .tgz export and saved emails inside a .zip are read too', async () => {
+  const tgz = gzipSync(makeTar([{ name: 'Takeout/Mail/Trips.mbox', data: Buffer.from(mbox([AIR_ASTANA_EML])) }]));
+  const zip = makeZip([{ name: 'saved/boarding.eml', data: Buffer.from(AIR_ASTANA_EML) }]);
+  for (const f of [file(tgz, 'takeout-001.tgz'), file(zip, 'emails.zip')]) {
+    const { candidates, stats } = await importEmailFiles([f], noPdf, options());
+    assert.deepEqual(candidates.map(summary), ['KC 858 SCO-ALA 2026-01-01'], f.name);
+    assert.equal(stats.messages, 1, f.name);
+  }
+});
+
+test('a damaged .zip is named in the stats; nothing is read from it', async () => {
   const { candidates, stats } = await importEmailFiles([file('PK\u0003\u0004junk', 'Takeout.zip')], noPdf, options());
   assert.equal(candidates.length, 0);
   assert.deepEqual(stats.archives, ['Takeout.zip']);
   assert.equal(stats.messages, 0);
+});
+
+test('a .zip with no emails or PDFs inside is named as empty', async () => {
+  const zip = makeZip([{ name: 'Takeout/Drive/notes.docx', data: Buffer.from('x') }]);
+  const { stats } = await importEmailFiles([file(zip, 'drive.zip')], noPdf, options());
+  assert.deepEqual(stats.emptyArchives, ['drive.zip']);
+  assert.equal(stats.messages, 0);
+});
+
+test('summary: flights from an .mbox are reported even when a .zip next to it could not be read', async () => {
+  const opts = options();
+  const { candidates, stats } = await importEmailFiles(
+    [file('PK\u0003\u0004junk', 'Takeout.zip'), file(mbox([AIR_ASTANA_EML]), 'All mail.mbox')],
+    noPdf,
+    opts
+  );
+  const text = fileImportSummary(stats, candidates.length);
+  assert.match(text, /^Read 1 email from 2 files: 1 flight found/);
+  assert.match(text, /Takeout\.zip couldn’t be opened/);
+});
+
+test('summary: an archive with nothing to read says so after the counts', () => {
+  const text = fileImportSummary({ files: 1, messages: 0, skippedNotFlight: 0, oversized: 0, failed: 0, archives: [], emptyArchives: ['drive.zip'] }, 0);
+  assert.equal(text, 'Read 0 emails from 1 file: 0 flights found · drive.zip has no .mbox, .eml or PDF files inside');
+});
+
+test('progress for an archive stays within 0–100% and ends at 100%', async () => {
+  const zip = makeZip([{ name: 'Takeout/Mail/All mail.mbox', data: Buffer.from(mbox([NEWSLETTER_EML, AIR_ASTANA_EML, NEWSLETTER_EML])) }]);
+  const opts = options();
+  await importEmailFiles([file(zip, 'takeout.zip')], noPdf, opts);
+  assert.ok(opts.progress.every(([, pct]) => pct >= 0 && pct <= 100));
+  assert.equal(opts.progress[opts.progress.length - 1][1], 100);
 });
 
 test('.txt files are read as before (one text body)', async () => {
