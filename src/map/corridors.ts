@@ -7,12 +7,18 @@ import { isFlightUpcoming } from '../utils/flightMath';
  * airline, travel class and past/upcoming, so every arc has a single class colour. Arcs are
  * returned in drawing order, Economy first and First last, so the rarer classes sit on top.
  */
+/** The arc a flight is drawn on: airport pair (either direction), airline, class and past/upcoming. */
+export function corridorKey(f: FlightRecord, todayIso: string): string {
+  const up = isFlightUpcoming(f, todayIso);
+  return `${[f.from, f.to].sort().join('-')}|${f.airline}|${normalizeCabin(f.cabin)}|${up ? 'U' : 'P'}`;
+}
+
 export function buildCorridors(flights: FlightRecord[], todayIso: string): CorridorGroup[] {
   const corridorMap = new Map<string, CorridorGroup>();
   flights.forEach((f) => {
     const up = isFlightUpcoming(f, todayIso);
     const cabin = normalizeCabin(f.cabin);
-    const key = `${[f.from, f.to].sort().join('-')}|${f.airline}|${cabin}|${up ? 'U' : 'P'}`;
+    const key = corridorKey(f, todayIso);
     let group = corridorMap.get(key);
     if (!group) {
       group = { from: f.from, to: f.to, airline: f.airline, cabin, upcoming: up, flights: [] };

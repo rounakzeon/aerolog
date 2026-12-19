@@ -6,7 +6,7 @@ import type { Airline, Airport, CorridorGroup, FlightRecord } from '../types';
 import { getAirlineMeta } from '../data/airlines';
 import { escapeHtml, formatDateShort, getTodayIso, haversineKm, isFlightUpcoming } from '../utils/flightMath';
 import { ISO2_TO_NUMERIC } from './countryIsoMap';
-import { buildCorridors } from './corridors';
+import { buildCorridors, corridorKey } from './corridors';
 import { CABIN_CLASSES, CABIN_COLORS, CABIN_SHORT_LABELS, normalizeCabin } from '../data/cabins';
 
 type CountryFeature = GeoJSON.Feature<GeoJSON.Geometry, { name?: string }>;
@@ -35,7 +35,8 @@ export class WorldMapController {
   private world50mLoading = false;
   private currentTransform: d3.ZoomTransform = d3.zoomIdentity;
   private currentRegion: 'india' | 'asia' | 'world' | null = 'india';
-  private replayTimer: number | null = null;
+  /** Bumped to cancel a running replay (on-screen or recording). */
+  private replayToken = 0;
   private recording = false;
   private resizeObserver: ResizeObserver | null = null;
   private resizeTimer: number | null = null;
@@ -72,6 +73,7 @@ export class WorldMapController {
     this.g.append('g').attr('class', 'routes-layer');
     this.g.append('g').attr('class', 'airports-layer');
     this.g.append('g').attr('class', 'symbols-layer');
+    this.g.append('g').attr('class', 'plane-layer');
 
     this.zoom = d3
       .zoom<SVGSVGElement, unknown>()
@@ -106,6 +108,12 @@ export class WorldMapController {
           const y = this.getAttribute('data-y') || '0';
           const s = 0.68 / Math.pow(k, 0.82);
           return `translate(${x},${y}) scale(${s})`;
+        });
+        this.g.selectAll<SVGGElement, unknown>('.replay-plane').attr('transform', function () {
+          const x = this.getAttribute('data-x') || '0';
+          const y = this.getAttribute('data-y') || '0';
+          const a = this.getAttribute('data-angle') || '0';
+          return `translate(${x},${y}) rotate(${a}) scale(${PLANE_SCALE / Math.pow(k, 0.82)})`;
         });
       });
 
@@ -308,6 +316,8 @@ export class WorldMapController {
         .attr('d', dStr)
         .attr('class', `route-arc ${c.upcoming ? 'upcoming-arc' : ''}`)
         .attr('data-cabin', c.cabin)
+        .attr('data-key', corridorKey(c.flights[0], st.todayIso))
+        .attr('data-from', c.from)
         .attr('data-base-width', baseWidth)
         .attr('stroke', strokeColor)
         .attr('stroke-width', baseWidth / Math.pow(currentK, 0.72))
@@ -450,10 +460,8 @@ export class WorldMapController {
   }
 
   private stopReplay(): void {
-    if (this.replayTimer) {
-      window.clearInterval(this.replayTimer);
-      this.replayTimer = null;
-    }
+    this.replayToken += 1;
+    this.clearPlane();
   }
 
   replayRoutes(): void {
@@ -461,28 +469,120 @@ export class WorldMapController {
       this.onToast('A replay video is being recorded, please wait');
       return;
     }
-    if (this.replayTimer) {
-      window.clearInterval(this.replayTimer);
-      this.replayTimer = null;
-    }
+    this.stopReplay();
     const sorted = this.getFilteredFlights().slice().sort((a, b) => a.date.localeCompare(b.date));
     if (sorted.length === 0) {
       this.onToast('No flights to replay in current filter');
       return;
     }
-    let step = 1;
+    const token = this.replayToken;
+    // Long enough to watch each plane fly; long logs go faster so a replay stays near 45 s
+    const stepMs = Math.max(380, Math.min(1100, Math.round(45000 / sorted.length)));
     this.onToast(`Replaying ${sorted.length} flights chronologically...`);
-    this.renderRoutes(sorted.slice(0, step));
-    this.replayTimer = window.setInterval(() => {
-      step += 1;
-      if (step > sorted.length) {
-        if (this.replayTimer) window.clearInterval(this.replayTimer);
-        this.replayTimer = null;
-        this.onToast('Route replay complete');
-        return;
+    void (async () => {
+      for (let step = 1; step <= sorted.length; step++) {
+        if (token !== this.replayToken) return;
+        const started = performance.now();
+        this.renderRoutes(sorted.slice(0, step));
+        const fly = this.preparePlane(sorted, step);
+        if (fly) {
+          await new Promise<void>((resolve) => {
+            const flyMs = stepMs * 0.85;
+            const tick = (now: number): void => {
+              if (token !== this.replayToken) return resolve();
+              const t = Math.min(1, (now - started) / flyMs);
+              fly(easeInOut(t));
+              if (t < 1) requestAnimationFrame(tick);
+              else resolve();
+            };
+            requestAnimationFrame(tick);
+          });
+        }
+        const wait = stepMs - (performance.now() - started);
+        if (wait > 0) await sleep(wait);
       }
-      this.renderRoutes(sorted.slice(0, step));
-    }, 260);
+      if (token !== this.replayToken) return;
+      this.clearPlane();
+      this.onToast('Route replay complete');
+    })();
+  }
+
+  private clearPlane(): void {
+    this.g?.select('.plane-layer').selectAll('*').remove();
+  }
+
+  /**
+   * Puts a plane at the start of the newest flight of the replay (sorted[step - 1]) and returns a
+   * function that moves it to progress t (0 to 1) along that flight's arc. A route flown for the
+   * first time is drawn in behind the plane.
+   */
+  private preparePlane(sorted: FlightRecord[], step: number): ((t: number) => void) | null {
+    if (!this.g || !this.svg) return null;
+    const f = sorted[step - 1];
+    if (!f) return null;
+    const { todayIso } = this.getState();
+    const key = corridorKey(f, todayIso);
+    const arc = this.g
+      .selectAll<SVGPathElement, unknown>('.route-arc')
+      .filter(function () {
+        return this.getAttribute('data-key') === key;
+      })
+      .node();
+    this.clearPlane();
+    if (!arc) return null;
+    const len = arc.getTotalLength();
+    if (!len) return null;
+    const forward = arc.getAttribute('data-from') === f.from;
+    const firstTime = !sorted.slice(0, step - 1).some((o) => corridorKey(o, todayIso) === key);
+    const reveal = firstTime && !arc.classList.contains('upcoming-arc');
+
+    const node = this.svg.node();
+    const k = (node ? d3.zoomTransform(node).k : 1) || 1;
+    const plane = this.g
+      .select('.plane-layer')
+      .append('g')
+      .attr('class', 'replay-plane')
+      .attr('pointer-events', 'none');
+    plane
+      .append('path')
+      .attr('d', PLANE_PATH)
+      .attr('fill', '#ffffff')
+      .attr('stroke', '#0f172a')
+      .attr('stroke-width', 1)
+      .attr('stroke-linejoin', 'round');
+
+    return (t: number) => {
+      const along = forward ? t : 1 - t;
+      const s = along * len;
+      const p = arc.getPointAtLength(s);
+      // heading: towards a point slightly further along in the direction of travel
+      const eps = Math.min(2, len / 10);
+      const dir = forward ? 1 : -1;
+      let ahead = s + dir * eps;
+      let from = p;
+      if (ahead < 0 || ahead > len) {
+        ahead = s;
+        from = arc.getPointAtLength(Math.max(0, Math.min(len, s - dir * eps)));
+      }
+      const q = arc.getPointAtLength(ahead);
+      const angle = (Math.atan2(q.y - from.y, q.x - from.x) * 180) / Math.PI;
+      plane
+        .attr('data-x', p.x)
+        .attr('data-y', p.y)
+        .attr('data-angle', angle)
+        .attr('transform', `translate(${p.x},${p.y}) rotate(${angle}) scale(${PLANE_SCALE / Math.pow(k, 0.82)})`)
+        .attr('opacity', t >= 1 ? 0 : 1);
+      if (reveal) {
+        if (t >= 1) {
+          arc.style.removeProperty('stroke-dasharray');
+          arc.style.removeProperty('stroke-dashoffset');
+        } else {
+          // draw the route from the departure end up to the plane
+          arc.style.strokeDasharray = `${t * len} ${len}`;
+          arc.style.strokeDashoffset = forward ? '0' : `${-(1 - t) * len}`;
+        }
+      }
+    };
   }
 
   /**
@@ -538,8 +638,10 @@ export class WorldMapController {
       return;
     }
 
-    // A flight every ~260 ms like the on-screen replay, but long logs are sped up to stay under ~30 s
-    const frameMs = Math.max(120, Math.min(420, Math.round(30000 / sorted.length)));
+    // Each flight gets time for its plane to fly; long logs are sped up to keep the video near 45 s
+    const frameMs = Math.max(380, Math.min(1100, Math.round(45000 / sorted.length)));
+    // plane positions captured per flight (each is a full map render, so keep it modest)
+    const planeFrames = Math.max(4, Math.min(12, Math.round(frameMs / 80)));
     const total = sorted.length;
 
     const compose = (img: HTMLImageElement, step: number): void => {
@@ -598,6 +700,7 @@ export class WorldMapController {
     try {
       this.onToast(`Recording replay of ${total} flight${total === 1 ? '' : 's'}...`);
       this.renderRoutes(sorted.slice(0, 1));
+      this.preparePlane(sorted, 1)?.(0);
       compose(await rasterizeMapSvg(svgEl, svgW, svgH), 1);
       paint();
       recorder.start(250);
@@ -605,14 +708,24 @@ export class WorldMapController {
 
       for (let step = 1; step <= total; step++) {
         const started = performance.now();
-        if (step > 1) {
-          this.renderRoutes(sorted.slice(0, step));
+        if (step > 1) this.renderRoutes(sorted.slice(0, step));
+        const fly = this.preparePlane(sorted, step);
+        const frames = fly ? planeFrames : 1;
+        for (let i = 1; i <= frames; i++) {
+          fly?.(easeInOut(i / frames));
           compose(await rasterizeMapSvg(svgEl, svgW, svgH), step);
           paint();
+          // the plane lands at ~85% of the flight's time, then the map holds briefly
+          const due = started + (fly ? frameMs * 0.85 * (i / frames) : frameMs);
+          const wait = due - performance.now();
+          if (wait > 0) await sleep(wait);
         }
-        const wait = frameMs - (performance.now() - started);
-        if (wait > 0) await sleep(wait);
+        const rest = started + frameMs - performance.now();
+        if (rest > 0) await sleep(rest);
       }
+      this.clearPlane();
+      compose(await rasterizeMapSvg(svgEl, svgW, svgH), total);
+      paint();
       await sleep(1800); // hold the finished map
 
       window.clearInterval(painter);
@@ -639,6 +752,7 @@ export class WorldMapController {
       this.onToast('Could not record the replay video');
     } finally {
       if (painter) window.clearInterval(painter);
+      this.clearPlane();
       this.recording = false;
       this.renderRoutes();
     }
@@ -796,6 +910,15 @@ function pickReplayMimeType(): string | null {
 
 function evenPx(n: number): number {
   return Math.max(2, Math.round(n / 2) * 2);
+}
+
+/** Airliner silhouette, nose pointing along +x, about 22 units long, centred on the origin. */
+const PLANE_PATH =
+  'M11,0C11,-1 10,-1.6 8,-1.6L3,-1.6L-3,-9L-5.5,-9L-2,-1.6L-7,-1.6L-9.2,-4.2L-11,-4.2L-9.6,0L-11,4.2L-9.2,4.2L-7,1.6L-2,1.6L-5.5,9L-3,9L3,1.6L8,1.6C10,1.6 11,1 11,0Z';
+const PLANE_SCALE = 1.05;
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
 function sleep(ms: number): Promise<void> {
