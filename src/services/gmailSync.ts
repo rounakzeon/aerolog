@@ -6,10 +6,11 @@ import type {
   ScanKeywords,
   ScannedCandidate
 } from '../types';
-import { AeroDB } from '../storage/db';
+import { AeroDB, getDeviceVault } from '../storage/db';
+import { sealScanCache } from './sealedScanCache';
 import { buildGmailFlightQuery, getTodayIso, validateFlightRecord } from '../utils/flightMath';
 import { extractTextFromPdfBytes } from '../parsers/pdfParser';
-import { GMAIL_API, GmailAuthError, runGmailScan, type CachedScan, type GmailScanStats } from './gmailScanCore';
+import { GMAIL_API, GmailAuthError, runGmailScan, type GmailScanStats } from './gmailScanCore';
 import { createGmailRateLimiter, fetchWithBackoff, gmailQuotaCost } from './gmailRateLimit';
 
 export interface GmailScanParams {
@@ -50,12 +51,15 @@ export async function executeLiveGmailScan(
   const { candidates, stats } = await runGmailScan(
     {
       fetchJson,
-      cache: {
-        loadAll: (prefix) => AeroDB.getAllWithPrefix<CachedScan>('scannedMsgs', prefix),
-        set: async (key, value) => {
-          await AeroDB.set('scannedMsgs', key, value);
-        }
-      },
+      cache: sealScanCache(
+        {
+          loadAll: (prefix) => AeroDB.getAllWithPrefix('scannedMsgs', prefix),
+          set: async (key, value) => {
+            await AeroDB.set('scannedMsgs', key, value);
+          }
+        },
+        await getDeviceVault()
+      ),
       extractPdfText: extractTextFromPdfBytes
     },
     {
