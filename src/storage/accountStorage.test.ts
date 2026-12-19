@@ -176,6 +176,29 @@ test('a sealed value wins over a plaintext copy left beside it', async () => {
   });
 });
 
+test('flights an old version of the app saved in plain beside the sealed log are added to it', async () => {
+  backing.clear();
+  await withFakeIndexedDb(async (idb) => {
+    await db.saveUserValue(FLIGHTS_KEY, [flight('a'), flight('b')]);
+    // a tab still running the version before encryption saves its whole log, with one new flight
+    backing.set(FLIGHTS_KEY, JSON.stringify([flight('a'), { ...flight('b'), seat: '1A' }, flight('added in old tab')]));
+    const expected = [flight('a'), flight('b'), flight('added in old tab')];
+    assert.deepEqual(await db.loadUserValue(FLIGHTS_KEY), expected);
+    assert.equal(backing.has(FLIGHTS_KEY), false);
+    assert.deepEqual(await openSealed(idb, FLIGHTS_KEY), expected, 're-sealed with the added flight');
+  });
+});
+
+test('settings in plain beside sealed ones are still dropped (the sealed copy is the record)', async () => {
+  backing.clear();
+  const KEY = db.STORAGE_KEYS.KEYWORDS;
+  await withFakeIndexedDb(async () => {
+    await db.saveUserValue(KEY, { tickets: ['sealed'], airlines: [] });
+    backing.set(KEY, JSON.stringify({ tickets: ['plain'], airlines: [] }));
+    assert.deepEqual(await db.loadUserValue(KEY), { tickets: ['sealed'], airlines: [] });
+  });
+});
+
 test('a sealed value that no longer opens falls back to a plaintext copy', async () => {
   backing.clear();
   await withFakeIndexedDb(async (idb) => {
@@ -232,10 +255,10 @@ test('without a vault, saves stay in localStorage and never replace a sealed val
     },
     { keyStoreWorks: false }
   );
-  // the key works again: the sealed log is the record
+  // the key works again: the sealed log is the record, and the flight logged meanwhile is added to it
   await withFakeIndexedDb(async (store) => {
     for (const [k, v] of idb) store.set(k, v);
-    assert.deepEqual(await db.loadUserValue(FLIGHTS_KEY), [flight('kept')]);
+    assert.deepEqual(await db.loadUserValue(FLIGHTS_KEY), [flight('kept'), flight('session only')]);
   });
 });
 

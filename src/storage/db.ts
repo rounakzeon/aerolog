@@ -350,8 +350,27 @@ export function saveUserValue(key: string, value: unknown): Promise<void> {
 }
 
 /**
+ * A plain copy found beside a sealed value was written after it: by a tab still running a version
+ * from before encryption, or by a session that couldn't encrypt (which may have started from an
+ * empty log). Letting it replace the sealed value could wipe the log, so the sealed value stays the
+ * record; for the flight log, flights that only the plain copy has are added to it, so a flight
+ * logged in such a tab isn't lost. Returns the sealed value unchanged when there is nothing to add.
+ */
+export function mergeStaleCopy(key: string, sealed: unknown, plain: unknown): unknown {
+  if (!key.endsWith(USER_KEYS.FLIGHTS) || !Array.isArray(sealed) || !Array.isArray(plain)) return sealed;
+  const idOf = (f: unknown) => (f && typeof f === 'object' ? (f as { id?: unknown }).id : undefined);
+  const known = new Set(sealed.map(idOf).filter((id) => typeof id === 'string'));
+  const added = plain.filter((f) => {
+    const id = idOf(f);
+    return typeof id === 'string' && !known.has(id);
+  });
+  return added.length ? [...sealed, ...added] : sealed;
+}
+
+/**
  * Reads one per-account value. A sealed value is the record; plain copies beside it (left by an
- * older version, or by a session that couldn't encrypt) are dropped. Plain data from older versions
+ * older version, or by a session that couldn't encrypt) are dropped, after any flights only they
+ * have are added to the log (mergeStaleCopy). Plain data from older versions
  * is sealed on this first read, then its plain copies are removed.
  */
 export async function loadUserValue<T = unknown>(key: string): Promise<T | null> {
@@ -365,13 +384,17 @@ export async function loadUserValue<T = unknown>(key: string): Promise<T | null>
   }
   const sealed = await AeroDB.get('kv', sealedStorageKey(key));
   if (isSealedBox(sealed)) {
-    try {
-      const value = await vault.open<T>(sealed);
+    const opened = await vault.open<T>(sealed).then(
+      (value) => ({ value }),
+      () => null // sealed under a key this browser no longer has: fall back to any plain copy below
+    );
+    if (opened) {
+      const stale = local !== null ? local : ((await AeroDB.get('kv', key)) ?? null);
+      const merged = stale === null ? opened.value : (mergeStaleCopy(key, opened.value, stale) as T);
+      if (merged !== opened.value) await saveUserValue(key, merged);
       removeLocal(key);
       await AeroDB.delete('kv', key);
-      return value;
-    } catch {
-      // sealed under a key this browser no longer has: fall back to any plain copy below
+      return merged;
     }
   }
   const plain = local !== null ? local : ((await AeroDB.get('kv', key)) ?? null);

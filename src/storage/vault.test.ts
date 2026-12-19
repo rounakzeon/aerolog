@@ -91,3 +91,19 @@ test('sealed text round-trips and is recognised', async () => {
   assert.equal(isSealedText('[{"accessToken":"x"}]'), false);
   await assert.rejects(vault.openText('aerolog-sealed:1:bad'));
 });
+
+test('the IV comes from the random source given with the crypto, not a global one', async () => {
+  let calls = 0;
+  const random = (bytes: Uint8Array<ArrayBuffer>) => {
+    calls++;
+    bytes.fill(calls);
+    return bytes;
+  };
+  const vault = await createVault(memoryKeyStore(), subtle, random);
+  assert.ok(vault);
+  const before = calls;
+  const box = await vault.seal({ flights: 1 });
+  assert.equal(calls, before + 1);
+  assert.deepEqual(Array.from(box.iv), new Array(12).fill(calls));
+  assert.deepEqual(await vault.open(box), { flights: 1 });
+});

@@ -71,9 +71,14 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-function vaultFor(key: CryptoKey, subtle: SubtleCrypto): Vault {
+/** Fills bytes with cryptographically strong random values (crypto.getRandomValues). */
+export type RandomSource = (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>;
+
+const defaultRandom: RandomSource = (bytes) => globalThis.crypto.getRandomValues(bytes);
+
+function vaultFor(key: CryptoKey, subtle: SubtleCrypto, random: RandomSource): Vault {
   const seal = async (value: unknown): Promise<SealedBox> => {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const iv = random(new Uint8Array(12));
     const plain = new TextEncoder().encode(JSON.stringify(value));
     const data = await subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
     return { aerologSealed: 1, iv, data };
@@ -104,7 +109,11 @@ function vaultFor(key: CryptoKey, subtle: SubtleCrypto): Vault {
  * the key doesn't read back from storage (it would be lost on reload, taking the data with it).
  * Callers then store data as before, unencrypted.
  */
-export async function createVault(keys: KeyStore, subtle: SubtleCrypto | undefined): Promise<Vault | null> {
+export async function createVault(
+  keys: KeyStore,
+  subtle: SubtleCrypto | undefined,
+  random: RandomSource = defaultRandom
+): Promise<Vault | null> {
   if (!subtle) return null;
   try {
     let key = await keys.load();
@@ -115,7 +124,7 @@ export async function createVault(keys: KeyStore, subtle: SubtleCrypto | undefin
       key = await keys.load();
     }
     if (!looksLikeAesKey(key)) return null;
-    const vault = vaultFor(key, subtle);
+    const vault = vaultFor(key, subtle, random);
     const probe = await vault.open<string>(await vault.seal('aerolog'));
     return probe === 'aerolog' ? vault : null;
   } catch {
